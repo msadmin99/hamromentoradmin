@@ -192,17 +192,19 @@ function LectureRow({ lecture, onChanged }) {
   const [youtubeVideoId, setYoutubeVideoId] = useState(lecture.youtube_video_id || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [youtubeCheck, setYoutubeCheck] = useState(lecture.youtube_check || null);
 
   async function saveMeta() {
     setBusy(true);
     setError("");
     try {
-      await ceeprepApi.patch(`/admin/lectures/${lecture.id}/`, {
+      const updated = await ceeprepApi.patch(`/admin/lectures/${lecture.id}/`, {
         status, is_free_preview: isFreePreview, instructor_name: instructorName,
         scheduled_publish_at: status === "scheduled" ? scheduledPublishAt : null,
         video_provider: videoProvider,
         youtube_video_id: videoProvider === "youtube" ? youtubeVideoId : "",
       });
+      if (updated.youtube_check) setYoutubeCheck(updated.youtube_check);
       onChanged();
     } catch (err) {
       setError(err.message || "Couldn't save.");
@@ -280,11 +282,27 @@ function LectureRow({ lecture, onChanged }) {
               {VIDEO_PROVIDER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
             {videoProvider === "youtube" && (
-              <input
-                value={youtubeVideoId} onChange={(e) => setYoutubeVideoId(e.target.value)}
-                placeholder="YouTube video ID (e.g. dQw4w9WgXcQ) or full URL"
-                className="hm-input mt-2"
-              />
+              <>
+                <input
+                  value={youtubeVideoId} onChange={(e) => setYoutubeVideoId(e.target.value)}
+                  placeholder="YouTube video ID (e.g. dQw4w9WgXcQ) or full URL"
+                  className="hm-input mt-2"
+                />
+                {/* G12-10 (owner-authorized): mandatory embeddability/Made-for-Kids
+                    check result, from the live verification run on save. */}
+                {youtubeCheck && youtubeCheck.status === "checked" && (
+                  <p className={`mt-1 text-[11px] font-semibold ${youtubeCheck.eligible ? "text-brand-green" : "text-brand-red"}`}>
+                    {youtubeCheck.eligible ? "✓ Verified embeddable" : "✗ Not embeddable or not public/unlisted — publishing is blocked"}
+                    {youtubeCheck.made_for_kids && " · Marked Made for Kids (privacy protections applied automatically)"}
+                  </p>
+                )}
+                {youtubeCheck && youtubeCheck.status === "not_configured" && (
+                  <p className="mt-1 text-[11px] font-semibold text-brand-red">⚠ YouTube verification isn&apos;t configured on this server yet.</p>
+                )}
+                {youtubeCheck && youtubeCheck.status === "error" && (
+                  <p className="mt-1 text-[11px] font-semibold text-brand-red">⚠ {youtubeCheck.detail || "Couldn't verify this video."}</p>
+                )}
+              </>
             )}
           </div>
 
