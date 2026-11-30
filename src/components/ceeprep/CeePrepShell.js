@@ -7,7 +7,11 @@ import { useCeePrepAuth } from "@/lib/ceeprep-auth-context";
 
 const NAV_ITEMS = [
   { href: "/ceeprep", label: "Overview", icon: "📊" },
+  { href: "/ceeprep/content", label: "Courses & Lectures", icon: "🎓" },
+  { href: "/ceeprep/qbank", label: "QBank", icon: "📘" },
+  { href: "/ceeprep/qad", label: "QAD Sets", icon: "🧩" },
   { href: "/ceeprep/payments", label: "Payments & Subscriptions", icon: "💰" },
+  { href: "/ceeprep/plans", label: "Plans & Payment Methods", icon: "💳" },
   { href: "/ceeprep/notices", label: "Notices", icon: "🔔" },
   { href: "/ceeprep/offers", label: "Offers", icon: "🎁" },
   { href: "/ceeprep/students", label: "Students", icon: "🧑‍🎓" },

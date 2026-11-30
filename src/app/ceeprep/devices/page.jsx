@@ -15,6 +15,18 @@ const TABS = [
 function DeviceRow({ device, onChanged }) {
   const [busy, setBusy] = useState(false);
 
+  async function approve() {
+    setBusy(true);
+    try {
+      await ceeprepApi.post(`/admin/devices/${device.id}/approve/`);
+      onChanged();
+    } catch (err) {
+      alert(err.message || "Couldn't approve the device.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function revoke() {
     const reason = prompt("Reason for revoking this device?");
     if (!reason || !reason.trim()) {
@@ -46,6 +58,9 @@ function DeviceRow({ device, onChanged }) {
         }`}>
           {device.status}
         </span>
+        {device.status === "pending" && (
+          <button onClick={approve} disabled={busy} className="text-xs font-semibold text-brand-blue">Approve</button>
+        )}
         {device.status !== "revoked" && (
           <button onClick={revoke} disabled={busy} className="text-xs font-semibold text-brand-red">Revoke</button>
         )}
