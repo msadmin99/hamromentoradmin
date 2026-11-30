@@ -41,6 +41,7 @@ function UnitDetailContent() {
   const [unit, setUnit] = useState(null);
   const [chapters, setChapters] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
 
   function load() {
     setLoading(true);
@@ -60,18 +61,23 @@ function UnitDetailContent() {
     load();
   }
 
+  const filteredChapters = chapters.filter((c) => c.name.toLowerCase().includes(search.toLowerCase()));
+
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       {unit && <Link href={`/ceeprep/content/subjects/${unit.subject}`} className="text-xs font-semibold text-[var(--color-text-muted)]">← Back</Link>}
       <h1 className="text-lg font-bold text-[var(--color-text)]">{unit?.name || "Unit"} — Chapters</h1>
       <ChapterForm unitId={id} onCreated={load} />
+      {chapters.length > 3 && (
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chapters..." className="hm-input" />
+      )}
       {loading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
-      ) : chapters.length === 0 ? (
-        <p className="text-sm text-[var(--color-text-muted)]">No chapters yet.</p>
+      ) : filteredChapters.length === 0 ? (
+        <p className="text-sm text-[var(--color-text-muted)]">{search ? "No chapters match." : "No chapters yet."}</p>
       ) : (
         <div className="flex flex-col gap-3">
-          {chapters.map((c) => (
+          {filteredChapters.map((c) => (
             <div key={c.id} className="hm-card flex items-center justify-between p-4">
               <Link href={`/ceeprep/content/chapters/${c.id}`} className="text-sm font-semibold text-[var(--color-text)] hover:text-brand-blue">
                 {c.name}

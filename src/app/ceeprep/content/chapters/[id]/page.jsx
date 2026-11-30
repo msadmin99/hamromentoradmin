@@ -308,22 +308,25 @@ function ChapterLecturesContent() {
   const { id } = useParams();
   const [lectures, setLectures] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
 
   function load() {
     setLoading(true);
-    ceeprepApi.get(`/admin/lectures/?chapter=${id}`).then(setLectures).finally(() => setLoading(false));
+    const query = search ? `&search=${encodeURIComponent(search)}` : "";
+    ceeprepApi.get(`/admin/lectures/?chapter=${id}${query}`).then(setLectures).finally(() => setLoading(false));
   }
 
-  useEffect(load, [id]);
+  useEffect(load, [id, search]);
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <h1 className="text-lg font-bold text-[var(--color-text)]">Lectures</h1>
       <LectureForm chapterId={id} onCreated={load} />
+      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search lectures by title..." className="hm-input" />
       {loading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
       ) : lectures.length === 0 ? (
-        <p className="text-sm text-[var(--color-text-muted)]">No lectures yet.</p>
+        <p className="text-sm text-[var(--color-text-muted)]">{search ? "No lectures match." : "No lectures yet."}</p>
       ) : (
         <div className="flex flex-col gap-3">
           {lectures.map((l) => <LectureRow key={l.id} lecture={l} onChanged={load} />)}

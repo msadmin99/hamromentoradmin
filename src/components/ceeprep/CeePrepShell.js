@@ -8,6 +8,7 @@ import { useCeePrepAuth } from "@/lib/ceeprep-auth-context";
 const NAV_ITEMS = [
   { href: "/ceeprep", label: "Overview", icon: "📊" },
   { href: "/ceeprep/content", label: "Courses & Lectures", icon: "🎓" },
+  { href: "/ceeprep/grade12", label: "Grade-XII Module", icon: "🆓" },
   { href: "/ceeprep/qbank", label: "QBank", icon: "📘" },
   { href: "/ceeprep/qad", label: "QAD Sets", icon: "🧩" },
   { href: "/ceeprep/payments", label: "Payments & Subscriptions", icon: "💰" },
