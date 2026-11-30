@@ -171,7 +171,11 @@ export default function Shell({ children }) {
       {/* Desktop sidebar */}
       <aside className="hidden w-64 flex-none flex-col overflow-y-auto border-r border-[var(--color-border)] bg-white lg:flex">
         <SidebarContent pathname={pathname} user={user} />
-        <div className="border-t border-[var(--color-border)] px-4 py-3">
+        <div className="flex flex-col gap-2 border-t border-[var(--color-border)] px-4 py-3">
+          {/* Intentional <a>, not <Link>: a full reload between DrGutka's and CEE Prep's independent auth contexts, see Admin/src/lib/ceeprep-auth-context.js */}
+          <a href="/ceeprep" className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-brand-blue">
+            🔁 Switch to CEE Prep
+          </a>
           <button onClick={handleLogout} className="flex items-center gap-2 text-xs font-semibold text-brand-red">
             ⏻ Log out
           </button>
@@ -188,7 +192,10 @@ export default function Shell({ children }) {
           />
           <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-white shadow-xl">
             <SidebarContent pathname={pathname} user={user} onNavigate={() => setMobileNavOpen(false)} />
-            <div className="border-t border-[var(--color-border)] px-4 py-3">
+            <div className="flex flex-col gap-2 border-t border-[var(--color-border)] px-4 py-3">
+              <a href="/ceeprep" className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-brand-blue">
+                🔁 Switch to CEE Prep
+              </a>
               <button onClick={handleLogout} className="flex items-center gap-2 text-xs font-semibold text-brand-red">
                 ⏻ Log out
               </button>
