@@ -8,6 +8,13 @@ import { ceeprepApi, ceeprepUploadFields } from "@/lib/ceeprepApi";
 
 const STATUS_OPTIONS = ["draft", "scheduled", "published"];
 
+function toDatetimeLocalValue(isoString) {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function LectureForm({ chapterId, onCreated }) {
   const [title, setTitle] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -40,6 +47,7 @@ function LectureForm({ chapterId, onCreated }) {
 function LectureRow({ lecture, onChanged }) {
   const [expanded, setExpanded] = useState(false);
   const [status, setStatus] = useState(lecture.status);
+  const [scheduledPublishAt, setScheduledPublishAt] = useState(toDatetimeLocalValue(lecture.scheduled_publish_at));
   const [isFreePreview, setIsFreePreview] = useState(lecture.is_free_preview);
   const [instructorName, setInstructorName] = useState(lecture.instructor_name || "");
   const [error, setError] = useState("");
@@ -52,6 +60,7 @@ function LectureRow({ lecture, onChanged }) {
     try {
       await ceeprepApi.patch(`/admin/lectures/${lecture.id}/`, {
         status, is_free_preview: isFreePreview, instructor_name: instructorName,
+        scheduled_publish_at: status === "scheduled" ? scheduledPublishAt : null,
       });
       onChanged();
     } catch (err) {
@@ -124,6 +133,12 @@ function LectureRow({ lecture, onChanged }) {
             </select>
             <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">Can&apos;t publish until the video is uploaded via the offline pipeline and shows &quot;Uploaded to R2 and verified&quot;.</p>
           </div>
+          {status === "scheduled" && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Scheduled publish date/time</label>
+              <input type="datetime-local" value={scheduledPublishAt} onChange={(e) => setScheduledPublishAt(e.target.value)} className="hm-input" />
+            </div>
+          )}
           <input value={instructorName} onChange={(e) => setInstructorName(e.target.value)} placeholder="Instructor name" className="hm-input" />
           <label className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-muted)]">
             <input type="checkbox" checked={isFreePreview} onChange={(e) => setIsFreePreview(e.target.checked)} />
