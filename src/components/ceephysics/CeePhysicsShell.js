@@ -1,0 +1,119 @@
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useCeePhysicsAuth } from "@/lib/ceephysics-auth-context";
+
+// Mirrors CeePrepShell's NAV_ITEMS exactly in spirit, narrowed to what
+// CEE Physics actually has (Physics-only: no Grade-XII module, no QAD
+// yet distinct from QBank practice -- add sections here as the backend
+// grows real endpoints for them, not speculatively ahead of that).
+const NAV_ITEMS = [
+  { href: "/ceephysics", label: "Overview", icon: "📊" },
+  { href: "/ceephysics/content", label: "Courses & Lectures", icon: "🎓" },
+  { href: "/ceephysics/qbank", label: "QBank", icon: "📘" },
+  { href: "/ceephysics/qad", label: "QAD Sets", icon: "🧩" },
+  { href: "/ceephysics/payments", label: "Payments & Subscriptions", icon: "💰" },
+  { href: "/ceephysics/plans", label: "Plans & Payment Methods", icon: "💳" },
+  { href: "/ceephysics/notices", label: "Notices", icon: "🔔" },
+  { href: "/ceephysics/students", label: "Students", icon: "🧑‍🎓" },
+  { href: "/ceephysics/devices", label: "Devices", icon: "🔐" },
+  { href: "/ceephysics/settings", label: "Faculty & Support Info", icon: "⚙️" },
+];
+
+function SidebarContent({ pathname, onNavigate }) {
+  return (
+    <>
+      <div className="flex items-center gap-2 px-5 py-5">
+        <Image src="/ceephysics/logo.png" alt="" width={28} height={28} className="flex-none rounded-full" />
+        <span className="text-sm font-extrabold text-[var(--color-text)]">CEE Physics Admin</span>
+      </div>
+      <nav className="flex flex-1 flex-col gap-0.5 px-3 pb-4">
+        {NAV_ITEMS.map((item) => {
+          const active = item.href === "/ceephysics" ? pathname === "/ceephysics" : pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={onNavigate}
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                active ? "bg-brand-blue/10 text-brand-blue" : "text-[var(--color-text)]/80 hover:bg-[var(--color-surface-muted)]"
+              }`}
+            >
+              <span className="flex h-5 w-5 flex-none items-center justify-center text-base leading-none">{item.icon}</span>
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="px-3 pb-3">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- intentional full reload between independent auth contexts, see ceephysics/login/page.jsx */}
+        <a href="/" className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)]">
+          ← Switch to DrGutka
+        </a>
+      </div>
+    </>
+  );
+}
+
+export default function CeePhysicsShell({ children }) {
+  const pathname = usePathname();
+  const { user, logout } = useCeePhysicsAuth();
+  const router = useRouter();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    setMobileNavOpen(false);
+  }
+
+  function handleLogout() {
+    logout();
+    router.push("/ceephysics/login");
+  }
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="hidden w-64 flex-none flex-col overflow-y-auto border-r border-[var(--color-border)] bg-white lg:flex">
+        <SidebarContent pathname={pathname} />
+        <div className="border-t border-[var(--color-border)] px-4 py-3">
+          <button onClick={handleLogout} className="flex items-center gap-2 text-xs font-semibold text-brand-red">
+            ⏻ Log out
+          </button>
+        </div>
+      </aside>
+
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-black/30" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />
+          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-white shadow-xl">
+            <SidebarContent pathname={pathname} onNavigate={() => setMobileNavOpen(false)} />
+            <div className="border-t border-[var(--color-border)] px-4 py-3">
+              <button onClick={handleLogout} className="flex items-center gap-2 text-xs font-semibold text-brand-red">
+                ⏻ Log out
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-white px-4 py-3 sm:px-6">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+            className="rounded-lg p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-surface-muted)] lg:hidden"
+          >
+            ☰
+          </button>
+          <span className="text-sm text-[var(--color-text-muted)]">{user?.username}</span>
+        </header>
+        <main className="flex-1 overflow-y-auto bg-[var(--color-surface-muted)]">{children}</main>
+      </div>
+    </div>
+  );
+}

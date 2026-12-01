@@ -176,6 +176,10 @@ export default function Shell({ children }) {
           <a href="/ceeprep" className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-brand-blue">
             🔁 Switch to CEE Prep
           </a>
+          {/* Same isolation rationale, CEE Physics's own independent auth context -- see Admin/src/lib/ceephysics-auth-context.js */}
+          <a href="/ceephysics" className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-brand-blue">
+            🔁 Switch to CEE Physics
+          </a>
           <button onClick={handleLogout} className="flex items-center gap-2 text-xs font-semibold text-brand-red">
             ⏻ Log out
           </button>
@@ -195,6 +199,9 @@ export default function Shell({ children }) {
             <div className="flex flex-col gap-2 border-t border-[var(--color-border)] px-4 py-3">
               <a href="/ceeprep" className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-brand-blue">
                 🔁 Switch to CEE Prep
+              </a>
+              <a href="/ceephysics" className="text-xs font-semibold text-[var(--color-text-muted)] hover:text-brand-blue">
+                🔁 Switch to CEE Physics
               </a>
               <button onClick={handleLogout} className="flex items-center gap-2 text-xs font-semibold text-brand-red">
                 ⏻ Log out
