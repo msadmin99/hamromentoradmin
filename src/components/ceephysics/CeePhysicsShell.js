@@ -6,12 +6,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCeePhysicsAuth } from "@/lib/ceephysics-auth-context";
 
-// v2.1 continuation: Content/QBank/QAD/Grade-XII now have real pages
-// (previously this list named them aspirationally, ahead of the pages
-// existing -- see CEE_PHYSICS_PROJECT_EXECUTION.md). Payments/Notices/
-// Students/Devices below still point at pages that do not exist yet in
-// this worktree -- left as-is (not this pass's scope), still 404 until
-// their own vertical slice lands.
+// v2.1 continuation: every section below now has a real page -- the
+// central-admin vertical slice (content, QBank, QAD, Grade-XII, plans,
+// payments, notices, offers, students, devices) is complete. See
+// CEE_PHYSICS_PROJECT_EXECUTION.md for the full build/verification
+// history of each.
 const NAV_ITEMS = [
   { href: "/ceephysics", label: "Overview", icon: "📊" },
   { href: "/ceephysics/content", label: "Courses & Lectures", icon: "🎓" },
@@ -21,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/ceephysics/payments", label: "Payments & Subscriptions", icon: "💰" },
   { href: "/ceephysics/plans", label: "Plans & Payment Methods", icon: "💳" },
   { href: "/ceephysics/notices", label: "Notices", icon: "🔔" },
+  { href: "/ceephysics/offers", label: "Offers", icon: "🏷️" },
   { href: "/ceephysics/students", label: "Students", icon: "🧑‍🎓" },
   { href: "/ceephysics/devices", label: "Devices", icon: "🔐" },
   { href: "/ceephysics/settings", label: "Faculty & Support Info", icon: "⚙️" },
