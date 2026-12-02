@@ -154,6 +154,115 @@ function TopicsManager({ chapterId }) {
   );
 }
 
+// v2.1 continuation (YouTube Data API v3): create brand-new lectures
+// directly from a pasted video or playlist URL, with real title/
+// thumbnail/duration/channel metadata fetched automatically -- a
+// YouTube-first counterpart to LectureForm's manual "title only" path
+// above. New lectures always land as drafts (review before publish).
+function YoutubeImportForm({ chapterId, onImported }) {
+  const [mode, setMode] = useState("video");
+  const [url, setUrl] = useState("");
+  const [batch, setBatch] = useState(null);
+  const [selected, setSelected] = useState(new Set());
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function handleParse(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const path = mode === "video" ? "/admin/lectures/youtube-video-import/parse/" : "/admin/lectures/youtube-playlist-import/parse/";
+      const data = await ceephysicsApi.post(path, { url });
+      setBatch({ ...data, mode });
+      setSelected(new Set(data.rows.filter((r) => r.valid).map((r) => r.row_number)));
+    } catch (err) {
+      setError(err.message || "Couldn't fetch this from YouTube.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleRow(rowNumber) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowNumber)) next.delete(rowNumber); else next.add(rowNumber);
+      return next;
+    });
+  }
+
+  async function handleConfirm() {
+    setBusy(true);
+    setError("");
+    try {
+      const path = batch.mode === "video"
+        ? `/admin/lectures/youtube-video-import/${batch.id}/confirm/`
+        : `/admin/lectures/youtube-playlist-import/${batch.id}/confirm/`;
+      await ceephysicsApi.post(path, { chapter_id: chapterId, row_numbers: Array.from(selected) });
+      setBatch(null);
+      setUrl("");
+      onImported();
+    } catch (err) {
+      setError(err.message || "Import failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="hm-card flex flex-col gap-3 p-4">
+      <p className="text-sm font-semibold text-[var(--color-text)]">Import from YouTube</p>
+      {!batch && (
+        <form onSubmit={handleParse} className="flex flex-col gap-2">
+          <div className="flex gap-3 text-xs">
+            <label className="flex items-center gap-1"><input type="radio" checked={mode === "video"} onChange={() => setMode("video")} /> Single video</label>
+            <label className="flex items-center gap-1"><input type="radio" checked={mode === "playlist"} onChange={() => setMode("playlist")} /> Playlist</label>
+          </div>
+          <input
+            required value={url} onChange={(e) => setUrl(e.target.value)}
+            placeholder={mode === "video" ? "YouTube video URL or ID" : "YouTube playlist URL or ID"}
+            className="hm-input"
+          />
+          {error && <p className="text-xs text-brand-red">{error}</p>}
+          <button type="submit" disabled={busy} className="hm-btn-primary self-start text-xs">
+            {busy ? "Fetching..." : "Fetch from YouTube"}
+          </button>
+        </form>
+      )}
+      {batch && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {batch.valid_count} valid, {batch.invalid_count} invalid -- new lectures land as drafts (review before publishing).
+          </p>
+          {batch.rows.map((row) => (
+            <div key={row.row_number} className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 ${row.valid ? "bg-[var(--color-surface-muted)]" : "bg-brand-red-light"}`}>
+              <label className="flex flex-1 items-center gap-2 text-xs">
+                <input type="checkbox" disabled={!row.valid} checked={selected.has(row.row_number)} onChange={() => toggleRow(row.row_number)} />
+                {row.raw.thumbnail_url && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={row.raw.thumbnail_url} alt="" className="h-9 w-16 flex-none rounded object-cover" />
+                )}
+                <span className="text-[var(--color-text)]">
+                  {row.raw.title || row.raw.url}
+                  {row.raw.channel_title && <span className="text-[var(--color-text-muted)]"> — {row.raw.channel_title}</span>}
+                </span>
+              </label>
+              {!row.valid && <span className="max-w-[40%] text-[10px] text-brand-red">{row.errors[0]}</span>}
+            </div>
+          ))}
+          {error && <p className="text-xs text-brand-red">{error}</p>}
+          <div className="flex gap-2">
+            <button onClick={handleConfirm} disabled={busy || selected.size === 0} className="hm-btn-primary text-xs">
+              {busy ? "Importing..." : `Create ${selected.size} lecture(s)`}
+            </button>
+            <button onClick={() => setBatch(null)} className="hm-btn-outline text-xs">Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LectureForm({ chapterId, onCreated }) {
   const [title, setTitle] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -474,6 +583,7 @@ function ChapterLecturesContent() {
       <h1 className="text-lg font-bold text-[var(--color-text)]">Lectures</h1>
       <TopicsManager chapterId={id} />
       <LectureForm chapterId={id} onCreated={load} />
+      <YoutubeImportForm chapterId={id} onImported={load} />
       <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search lectures by title..." className="hm-input" />
       {loading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
