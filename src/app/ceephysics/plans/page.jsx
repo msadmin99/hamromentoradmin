@@ -183,6 +183,7 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
   const [editing, setEditing] = useState(false);
   const [price, setPrice] = useState(plan.price ?? "");
   const [upgradePrice, setUpgradePrice] = useState(plan.upgrade_price ?? "");
+  const [renewalPrice, setRenewalPrice] = useState(plan.renewal_price ?? "");
   const [durationDays, setDurationDays] = useState(plan.duration_days ?? "");
   const [includesVideo, setIncludesVideo] = useState(plan.includes_video_access);
   const [scopeLectures, setScopeLectures] = useState(plan.scope_lectures || []);
@@ -201,6 +202,7 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
       await ceephysicsApi.patch(`/admin/plans/${plan.id}/`, {
         price: price === "" ? null : price,
         upgrade_price: upgradePrice === "" ? null : upgradePrice,
+        renewal_price: renewalPrice === "" ? null : renewalPrice,
         duration_days: durationDays === "" ? null : Number(durationDays),
         includes_video_access: includesVideo,
         scope_lectures: scopeLectures,
@@ -245,6 +247,11 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
           <input
             type="number" step="0.01" value={upgradePrice} onChange={(e) => setUpgradePrice(e.target.value)}
             placeholder="Upgrade price (for a student who already holds a different active package; blank = upgrading not offered)"
+            className="hm-input"
+          />
+          <input
+            type="number" step="0.01" value={renewalPrice} onChange={(e) => setRenewalPrice(e.target.value)}
+            placeholder="Renewal price (blank = same as price)"
             className="hm-input"
           />
           <input type="number" value={durationDays} onChange={(e) => setDurationDays(e.target.value)} placeholder="Duration in days (blank = lifetime)" className="hm-input" />

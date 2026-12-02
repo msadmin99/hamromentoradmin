@@ -90,6 +90,26 @@ function PurchaseRow({ purchase, onChanged }) {
     }
   }
 
+  async function extend() {
+    const days = prompt("Extend validity by how many days?");
+    if (days === null) return;
+    const parsed = Number(days);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      alert("Enter a positive whole number of days.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await ceephysicsApi.post(`/admin/purchases/${purchase.id}/extend/`, { days: parsed });
+      onChanged();
+    } catch (err) {
+      setError(err.message || "Couldn't extend validity.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="hm-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -122,6 +142,12 @@ function PurchaseRow({ purchase, onChanged }) {
         <div className="mt-3 flex gap-2">
           <button onClick={approve} disabled={busy} className="hm-btn-primary text-xs">Approve</button>
           <button onClick={reject} disabled={busy} className="hm-btn-outline text-xs">Reject</button>
+        </div>
+      )}
+      {purchase.status === "approved" && purchase.expires_at && (
+        <div className="mt-3 flex items-center gap-2">
+          <span className="text-xs text-[var(--color-text-muted)]">Expires {new Date(purchase.expires_at).toLocaleDateString()}</span>
+          <button onClick={extend} disabled={busy} className="hm-btn-outline text-xs">Extend validity</button>
         </div>
       )}
     </div>
