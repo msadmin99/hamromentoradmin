@@ -6,15 +6,18 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCeePhysicsAuth } from "@/lib/ceephysics-auth-context";
 
-// Mirrors CeePrepShell's NAV_ITEMS exactly in spirit, narrowed to what
-// CEE Physics actually has (Physics-only: no Grade-XII module, no QAD
-// yet distinct from QBank practice -- add sections here as the backend
-// grows real endpoints for them, not speculatively ahead of that).
+// v2.1 continuation: Content/QBank/QAD/Grade-XII now have real pages
+// (previously this list named them aspirationally, ahead of the pages
+// existing -- see CEE_PHYSICS_PROJECT_EXECUTION.md). Payments/Notices/
+// Students/Devices below still point at pages that do not exist yet in
+// this worktree -- left as-is (not this pass's scope), still 404 until
+// their own vertical slice lands.
 const NAV_ITEMS = [
   { href: "/ceephysics", label: "Overview", icon: "📊" },
   { href: "/ceephysics/content", label: "Courses & Lectures", icon: "🎓" },
   { href: "/ceephysics/qbank", label: "QBank", icon: "📘" },
   { href: "/ceephysics/qad", label: "QAD Sets", icon: "🧩" },
+  { href: "/ceephysics/grade12", label: "Grade-XII (free)", icon: "🎒" },
   { href: "/ceephysics/payments", label: "Payments & Subscriptions", icon: "💰" },
   { href: "/ceephysics/plans", label: "Plans & Payment Methods", icon: "💳" },
   { href: "/ceephysics/notices", label: "Notices", icon: "🔔" },
