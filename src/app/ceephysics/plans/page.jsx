@@ -182,6 +182,7 @@ function PlanForm({ lectureGroups, onCreated }) {
 function PlanRow({ plan, lectureGroups, onChanged }) {
   const [editing, setEditing] = useState(false);
   const [price, setPrice] = useState(plan.price ?? "");
+  const [upgradePrice, setUpgradePrice] = useState(plan.upgrade_price ?? "");
   const [durationDays, setDurationDays] = useState(plan.duration_days ?? "");
   const [includesVideo, setIncludesVideo] = useState(plan.includes_video_access);
   const [scopeLectures, setScopeLectures] = useState(plan.scope_lectures || []);
@@ -199,6 +200,7 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
     try {
       await ceephysicsApi.patch(`/admin/plans/${plan.id}/`, {
         price: price === "" ? null : price,
+        upgrade_price: upgradePrice === "" ? null : upgradePrice,
         duration_days: durationDays === "" ? null : Number(durationDays),
         includes_video_access: includesVideo,
         scope_lectures: scopeLectures,
@@ -222,6 +224,7 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
           <p className="text-xs text-[var(--color-text-muted)]">
             {typeLabel} · {plan.price === null ? "Price not set" : `Rs. ${plan.price}`} · {plan.duration_days ? `${plan.duration_days} days` : "Lifetime"}
             {!plan.includes_video_access && " · No video access"}
+            {plan.upgrade_price !== null && ` · Upgrade: Rs. ${plan.upgrade_price}`}
           </p>
           <p className="text-xs text-[var(--color-text-muted)]">
             {(plan.scope_lecture_titles || []).length} lecture(s) in this package
@@ -239,6 +242,11 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
       {editing && (
         <div className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-3">
           <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Price in NPR" className="hm-input" />
+          <input
+            type="number" step="0.01" value={upgradePrice} onChange={(e) => setUpgradePrice(e.target.value)}
+            placeholder="Upgrade price (for a student who already holds a different active package; blank = upgrading not offered)"
+            className="hm-input"
+          />
           <input type="number" value={durationDays} onChange={(e) => setDurationDays(e.target.value)} placeholder="Duration in days (blank = lifetime)" className="hm-input" />
           <label className="flex items-center gap-2 text-xs text-[var(--color-text)]">
             <input type="checkbox" checked={includesVideo} onChange={(e) => setIncludesVideo(e.target.checked)} />
