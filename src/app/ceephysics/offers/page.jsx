@@ -39,7 +39,7 @@ function OfferForm({ onCreated }) {
       <p className="text-sm font-semibold text-[var(--color-text)]">New offer</p>
       <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="hm-input" />
       <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Subtitle (optional)" className="hm-input" />
-      <input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="Link URL (e.g. https://hamromentor.com.np/plans)" className="hm-input" />
+      <input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="Link URL (e.g. https://hamromentor.edu.np/plans)" className="hm-input" />
       <input type="file" accept="image/*" onChange={(e) => setBannerImage(e.target.files?.[0] || null)} className="text-xs" />
       {error && <p className="text-xs text-brand-red">{error}</p>}
       <button type="submit" disabled={submitting} className="hm-btn-primary self-start text-xs">
