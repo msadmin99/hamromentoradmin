@@ -111,14 +111,25 @@ function SetCard({ set, onChanged }) {
     setDetail(updated);
   }
 
+  async function toggleFreePreview() {
+    await ceephysicsApi.patch(`/admin/qad/sets/${set.id}/`, { is_free_preview: !set.is_free_preview });
+    onChanged();
+  }
+
   return (
     <div className="hm-card p-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-semibold text-[var(--color-text)]">{set.title}</p>
+          <p className="text-sm font-semibold text-[var(--color-text)]">
+            {set.is_free_preview && <span className="mr-2 rounded-full bg-brand-blue/10 px-2 py-0.5 text-[9px] font-bold uppercase text-brand-blue">Free sample</span>}
+            {set.title}
+          </p>
           <p className="text-xs text-[var(--color-text-muted)]">{set.subject_name} — {set.chapter_name} · {set.question_count} question(s)</p>
         </div>
-        <button onClick={toggle} className="hm-btn-outline text-xs">{expanded ? "Close" : "Manage questions"}</button>
+        <div className="flex items-center gap-2">
+          <button onClick={toggleFreePreview} className="hm-btn-outline text-xs">{set.is_free_preview ? "Unmark sample" : "Mark free sample"}</button>
+          <button onClick={toggle} className="hm-btn-outline text-xs">{expanded ? "Close" : "Manage questions"}</button>
+        </div>
       </div>
       {expanded && detail && (
         <div className="mt-3 flex flex-col gap-3 border-t border-[var(--color-border)] pt-3">

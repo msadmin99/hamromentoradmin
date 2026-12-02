@@ -61,6 +61,11 @@ function QuestionRow({ question, onChanged }) {
     onChanged();
   }
 
+  async function toggleFreePreview() {
+    await ceephysicsApi.patch(`/admin/qbank/questions/${question.id}/`, { is_free_preview: !question.is_free_preview });
+    onChanged();
+  }
+
   async function remove() {
     if (!confirm("Delete this question?")) return;
     await ceephysicsApi.del(`/admin/qbank/questions/${question.id}/`);
@@ -72,9 +77,13 @@ function QuestionRow({ question, onChanged }) {
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-[var(--color-text)]">{question.text}</p>
         <div className="flex flex-none items-center gap-2">
+          {question.is_free_preview && (
+            <span className="rounded-full bg-brand-blue/10 px-2.5 py-1 text-[10px] font-bold uppercase text-brand-blue">Free sample</span>
+          )}
           <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${question.is_active ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}>
             {question.is_active ? "Published" : "Draft"}
           </span>
+          <button onClick={toggleFreePreview} className="hm-btn-outline text-xs">{question.is_free_preview ? "Unmark sample" : "Mark free sample"}</button>
           <button onClick={toggleActive} className="hm-btn-outline text-xs">{question.is_active ? "Unpublish" : "Publish"}</button>
           <button onClick={remove} className="text-xs font-semibold text-brand-red">Delete</button>
         </div>
