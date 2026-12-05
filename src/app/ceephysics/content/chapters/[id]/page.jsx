@@ -263,6 +263,146 @@ function YoutubeImportForm({ chapterId, onImported }) {
   );
 }
 
+// CP-10A (2026-12-06): the browser-admin counterpart of the offline
+// video-pipeline's own `import_pipeline_video` management command --
+// the owner pastes the pipeline's own two small JSON log files
+// (logs/<name>.json, logs/uploaded/<name>.json, written on their Mac by
+// encode_lecture.py/upload_lecture.py) instead of needing SSH/manage.py
+// on the production server, which has no mounted pipeline drive.
+function readJsonFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) { resolve(null); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try { resolve(JSON.parse(reader.result)); } catch { reject(new Error(`"${file.name}" is not valid JSON.`)); }
+    };
+    reader.onerror = () => reject(new Error(`Couldn't read "${file.name}".`));
+    reader.readAsText(file);
+  });
+}
+
+function PipelineVideoImportForm({ chapterId, onImported }) {
+  const [lectureName, setLectureName] = useState("");
+  const [title, setTitle] = useState("");
+  const [encodeFile, setEncodeFile] = useState(null);
+  const [uploadFile, setUploadFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState("");
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setResult("");
+    try {
+      const encode_log = await readJsonFile(encodeFile);
+      const upload_log = await readJsonFile(uploadFile);
+      if (!encode_log) throw new Error("The encode log (logs/<name>.json) is required.");
+      const lecture = await ceephysicsApi.post("/admin/lectures/import-pipeline-video/", {
+        chapter_id: chapterId, lecture_name: lectureName, title: title || undefined, encode_log, upload_log,
+      });
+      setResult(`Linked to lecture "${lecture.title}" — video status: ${lecture.video_status}.`);
+      setLectureName("");
+      setTitle("");
+      setEncodeFile(null);
+      setUploadFile(null);
+      onImported();
+    } catch (err) {
+      setError(err.message || "Import failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="hm-card flex flex-col gap-2 p-4">
+      <p className="text-sm font-semibold text-[var(--color-text)]">Link an encoded &amp; uploaded video (R2/HLS pipeline)</p>
+      <p className="text-xs text-[var(--color-text-muted)]">
+        After running encode_lecture.py and upload_lecture.py on your Mac, upload the two log files they wrote
+        (logs/&lt;lecture_name&gt;.json is required; logs/uploaded/&lt;lecture_name&gt;.json is optional — add it once the
+        upload has finished, to mark the video ready to publish).
+      </p>
+      <input required value={lectureName} onChange={(e) => setLectureName(e.target.value)} placeholder="lecture_name (matches the pipeline's folder/log name)" className="hm-input text-xs" />
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lecture title (optional — defaults to the lecture_name, humanized)" className="hm-input text-xs" />
+      <label className="text-xs text-[var(--color-text-muted)]">
+        Encode log (logs/&lt;name&gt;.json) — required
+        <input required type="file" accept="application/json" onChange={(e) => setEncodeFile(e.target.files?.[0] || null)} className="mt-1 block text-xs" />
+      </label>
+      <label className="text-xs text-[var(--color-text-muted)]">
+        Upload log (logs/uploaded/&lt;name&gt;.json) — optional, add once uploaded
+        <input type="file" accept="application/json" onChange={(e) => setUploadFile(e.target.files?.[0] || null)} className="mt-1 block text-xs" />
+      </label>
+      {error && <p className="text-xs text-brand-red">{error}</p>}
+      {result && <p className="text-xs text-brand-green">{result}</p>}
+      <button type="submit" disabled={busy} className="hm-btn-primary self-start text-xs">{busy ? "Linking..." : "Link video"}</button>
+    </form>
+  );
+}
+
+let hlsJsLoadPromise = null;
+function loadHlsJs() {
+  if (typeof window !== "undefined" && window.Hls) return Promise.resolve(window.Hls);
+  if (!hlsJsLoadPromise) {
+    hlsJsLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js";
+      script.onload = () => resolve(window.Hls);
+      script.onerror = () => reject(new Error("Couldn't load the HLS player library."));
+      document.head.appendChild(script);
+    });
+  }
+  return hlsJsLoadPromise;
+}
+
+function VideoPreviewPlayer({ lectureId }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function openPreview() {
+    setOpen(true);
+    setError("");
+    setLoading(true);
+    try {
+      const { token, manifest_path, video_base_url } = await ceephysicsApi.get(`/admin/lectures/${lectureId}/video/preview-token/`);
+      const streamUrl = `${video_base_url}/${manifest_path}?token=${encodeURIComponent(token)}`;
+      const Hls = await loadHlsJs();
+      const video = document.getElementById(`preview-video-${lectureId}`);
+      if (!video) return;
+      if (Hls.isSupported()) {
+        const hls = new Hls();
+        hls.loadSource(streamUrl);
+        hls.attachMedia(video);
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = streamUrl; // Safari: native HLS support
+      } else {
+        throw new Error("This browser can't play HLS video.");
+      }
+    } catch (err) {
+      setError(err.message || "Couldn't start the preview — has the video been linked and uploaded yet?");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="border-t border-[var(--color-border)] pt-3">
+      {!open ? (
+        <button onClick={openPreview} className="hm-btn-outline text-xs">Preview video</button>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {loading && <p className="text-xs text-[var(--color-text-muted)]">Starting preview...</p>}
+          {error && <p className="text-xs text-brand-red">{error}</p>}
+          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+          <video id={`preview-video-${lectureId}`} controls className="w-full max-w-md rounded-lg bg-black" />
+          <button onClick={() => setOpen(false)} className="hm-btn-outline self-start text-xs">Close preview</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LectureForm({ chapterId, onCreated }) {
   const [title, setTitle] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -556,6 +696,9 @@ function LectureRow({ lecture, onChanged }) {
             <input type="file" accept="image/*" onChange={(e) => uploadThumbnail(e.target.files?.[0])} className="text-xs" />
           </div>
 
+          {videoProvider === "r2_hls" && lecture.video_status === "Uploaded to R2 and verified" && (
+            <VideoPreviewPlayer lectureId={lecture.id} />
+          )}
           <NotesManager lecture={lecture} onChanged={onChanged} />
           <QuestionsManager lecture={lecture} onChanged={onChanged} />
         </div>
@@ -583,6 +726,7 @@ function ChapterLecturesContent() {
       <h1 className="text-lg font-bold text-[var(--color-text)]">Lectures</h1>
       <TopicsManager chapterId={id} />
       <LectureForm chapterId={id} onCreated={load} />
+      <PipelineVideoImportForm chapterId={id} onImported={load} />
       <YoutubeImportForm chapterId={id} onImported={load} />
       <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search lectures by title..." className="hm-input" />
       {loading ? (
