@@ -13,9 +13,11 @@ import { useCeePhysicsAuth } from "@/lib/ceephysics-auth-context";
 // history of each.
 const NAV_ITEMS = [
   { href: "/ceephysics", label: "Overview", icon: "📊" },
+  { href: "/ceephysics/curriculum", label: "Curriculum Management", icon: "🗂️" },
   { href: "/ceephysics/content", label: "Courses & Lectures", icon: "🎓" },
   { href: "/ceephysics/qbank", label: "QBank", icon: "📘" },
   { href: "/ceephysics/qad", label: "QAD Sets", icon: "🧩" },
+  { href: "/ceephysics/pyq", label: "Physics PYQs", icon: "📝" },
   { href: "/ceephysics/grade12", label: "Grade-XII (free)", icon: "🎒" },
   { href: "/ceephysics/payments", label: "Payments & Subscriptions", icon: "💰" },
   { href: "/ceephysics/plans", label: "Plans & Payment Methods", icon: "💳" },
