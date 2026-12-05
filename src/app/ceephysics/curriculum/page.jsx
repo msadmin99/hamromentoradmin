@@ -199,11 +199,78 @@ function CenterPanel({ selected, onChanged, onDeleted }) {
   );
 }
 
+// CP-07 (2026-12-05): a Chapter/Topic/Subtopic's unified_chapter/topic/
+// subtopic tag is a real, queryable relationship (reused from UC-01,
+// no schema change) -- fetch the *actual* matching QBank questions and
+// QAD sets instead of only showing a count, so "Manage" links go
+// straight to where each one already lives (a QBank question's own
+// qbank.Chapter edit page). QAD has no per-set detail route yet, so its
+// matches link into the general QAD screen -- still real data, just a
+// coarser jump target.
+const FILTER_PARAM = { chapter: 'unified_chapter', topic: 'topic', subtopic: 'subtopic' };
+
+function FilteredResourceList({ kind, nodeId }) {
+  const [questions, setQuestions] = useState(null);
+  const [sets, setSets] = useState(null);
+  const filterKey = FILTER_PARAM[kind];
+
+  useEffect(() => {
+    if (!filterKey) { setQuestions(null); setSets(null); return; }
+    setQuestions(null); setSets(null);
+    ceephysicsApi.get(`/admin/qbank/questions/?${filterKey}=${nodeId}`).then(setQuestions).catch(() => setQuestions([]));
+    ceephysicsApi.get(`/admin/qad/sets/?${filterKey}=${nodeId}`).then(setSets).catch(() => setSets([]));
+  }, [kind, nodeId, filterKey]);
+
+  if (!filterKey) {
+    return <p className="text-xs text-[var(--color-text-muted)]">Select a chapter, topic or subtopic to see its exact tagged questions/sets here (Subjects and Units only show aggregate counts).</p>;
+  }
+
+  return (
+    <>
+      <div className="hm-card p-3">
+        <p className="text-sm font-semibold text-[var(--color-text)]">Common QBank</p>
+        {questions === null ? (
+          <p className="mt-1 text-xs text-[var(--color-text-muted)]">Loading...</p>
+        ) : questions.length === 0 ? (
+          <p className="mt-1 text-xs text-[var(--color-text-muted)]">No questions tagged here yet.</p>
+        ) : (
+          <div className="mt-2 flex flex-col gap-1.5">
+            {questions.map((q) => (
+              <Link key={q.id} href={q.chapter ? `/ceephysics/qbank/chapters/${q.chapter}` : '/ceephysics/qbank'}
+                className="flex items-center justify-between rounded-lg px-2 py-1 text-xs hover:bg-[var(--color-surface-muted)]">
+                <span className="truncate">{q.text}</span>
+                <span className="flex-none text-brand-blue">{q.chapter_name || '—'} →</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="hm-card p-3">
+        <p className="text-sm font-semibold text-[var(--color-text)]">Common QAD</p>
+        {sets === null ? (
+          <p className="mt-1 text-xs text-[var(--color-text-muted)]">Loading...</p>
+        ) : sets.length === 0 ? (
+          <p className="mt-1 text-xs text-[var(--color-text-muted)]">No QAD sets tagged here yet.</p>
+        ) : (
+          <div className="mt-2 flex flex-col gap-1.5">
+            {sets.map((s) => (
+              <Link key={s.id} href="/ceephysics/qad"
+                className="flex items-center justify-between rounded-lg px-2 py-1 text-xs hover:bg-[var(--color-surface-muted)]">
+                <span className="truncate">{s.title}</span>
+                <span className="flex-none text-brand-blue">Open →</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 function RightPanel({ selected }) {
-  const { kind, node } = selected;
+  const { kind, id, node } = selected;
   const lectureCount = node.lecture_count ?? 0;
-  const qbankCount = node.qbank_question_count ?? 0;
-  const qadCount = node.qad_set_count ?? 0;
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -221,21 +288,7 @@ function RightPanel({ selected }) {
         )}
       </div>
 
-      <div className="hm-card flex items-center justify-between p-3">
-        <div>
-          <p className="text-sm font-semibold text-[var(--color-text)]">Common QBank</p>
-          <p className="text-xs text-[var(--color-text-muted)]">{qbankCount} question(s)</p>
-        </div>
-        <Link href="/ceephysics/qbank" className="hm-btn-outline text-xs">Manage →</Link>
-      </div>
-
-      <div className="hm-card flex items-center justify-between p-3">
-        <div>
-          <p className="text-sm font-semibold text-[var(--color-text)]">Common QAD</p>
-          <p className="text-xs text-[var(--color-text-muted)]">{qadCount} set(s)</p>
-        </div>
-        <Link href="/ceephysics/qad" className="hm-btn-outline text-xs">Manage →</Link>
-      </div>
+      <FilteredResourceList kind={kind} nodeId={id} />
 
       <div className="hm-card p-3">
         <p className="text-sm font-semibold text-[var(--color-text)]">Physics PYQs</p>

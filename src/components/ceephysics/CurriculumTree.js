@@ -200,6 +200,63 @@ export default function CurriculumTree({ courseId, selected, onSelect, refreshKe
     return null;
   }
 
+  // CP-07 (2026-12-05): the client-side filter below only ever sees
+  // whatever's already loaded (Topic/Subtopic only once their chapter's
+  // been expanded) -- this backend search covers the *entire* hierarchy
+  // for the course regardless of what's loaded, debounced so typing
+  // doesn't fire a request per keystroke.
+  const [serverResults, setServerResults] = useState(null);
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) { setServerResults(null); return; }
+    const handle = setTimeout(() => {
+      ceephysicsApi.get(`/admin/curriculum/search/?course=${courseId}&q=${encodeURIComponent(trimmed)}`)
+        .then(setServerResults)
+        .catch(() => setServerResults([]));
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [query, courseId]);
+
+  async function jumpToResult(result) {
+    const toExpand = new Set(expandedIds);
+    for (const subject of subjects) toExpand.add(`subject-${subject.id}`); // only ever a handful of subjects
+    if (result.unit_id) toExpand.add(`unit-${result.unit_id}`);
+    if (result.chapter_id) toExpand.add(`chapter-${result.chapter_id}`);
+    if (result.topic_id) toExpand.add(`topic-${result.topic_id}`);
+
+    if ((result.kind === 'topic' || result.kind === 'subtopic') && result.chapter_id) {
+      const chapterNode = findNodeById(subjects, 'chapter', result.chapter_id);
+      if (chapterNode && !chapterNode._childrenLoaded) {
+        await loadChapterChildren(chapterNode);
+      }
+    }
+    setExpandedIds(toExpand);
+    setQuery("");
+    setServerResults(null);
+
+    const node = findNodeById(subjects, result.kind, result.id);
+    if (node) onSelect(result.kind, node);
+  }
+
+  function findNodeById(nodes, kind, nodeId) {
+    for (const subject of nodes) {
+      if (kind === 'subject' && subject.id === nodeId) return subject;
+      for (const unit of subject.units) {
+        if (kind === 'unit' && unit.id === nodeId) return unit;
+        for (const chapter of unit.chapters) {
+          if (kind === 'chapter' && chapter.id === nodeId) return chapter;
+          for (const topic of chapter.topics || []) {
+            if (kind === 'topic' && topic.id === nodeId) return topic;
+            for (const subtopic of topic.subtopics || []) {
+              if (kind === 'subtopic' && subtopic.id === nodeId) return subtopic;
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   const normalizedQuery = query.trim().toLowerCase();
   // Client-side filter over whatever is currently loaded (Subject/Unit/
   // Chapter always; Topic/Subtopic only once their chapter's been
@@ -222,10 +279,28 @@ export default function CurriculumTree({ courseId, selected, onSelect, refreshKe
 
   return (
     <div className="flex h-full flex-col gap-2 p-3">
-      <input
-        value={query} onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search curriculum..." className="hm-input text-xs"
-      />
+      <div className="relative">
+        <input
+          value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search curriculum..." className="hm-input text-xs"
+        />
+        {serverResults !== null && (
+          <div className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-[var(--color-border)] bg-white shadow-lg">
+            {serverResults.length === 0 ? (
+              <p className="p-2 text-xs text-[var(--color-text-muted)]">No matches anywhere in this course.</p>
+            ) : serverResults.map((r) => (
+              <button
+                key={`${r.kind}-${r.id}`} type="button" onClick={() => jumpToResult(r)}
+                className="block w-full border-b border-[var(--color-border)] px-2 py-1.5 text-left text-xs last:border-b-0 hover:bg-[var(--color-surface-muted)]"
+              >
+                <span className="font-semibold text-[var(--color-text)]">{r.name}</span>
+                <span className="ml-1 text-[9px] font-bold uppercase text-[var(--color-text-muted)]">{r.kind}</span>
+                <p className="truncate text-[10px] text-[var(--color-text-muted)]">{r.path.join(' → ')}</p>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="flex items-center gap-1.5">
         <select value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)} className="hm-input w-auto text-xs">
           <option value="all">All grades</option>
