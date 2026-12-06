@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
@@ -538,7 +539,15 @@ function QuestionsManager({ lecture, onChanged }) {
 
   return (
     <div className="border-t border-[var(--color-border)] pt-3">
-      <p className="mb-1 text-xs font-semibold text-[var(--color-text)]">MCQs assigned to this lecture — pointers into QBank, never copies</p>
+      <div className="mb-1 flex items-center justify-between">
+        <p className="text-xs font-semibold text-[var(--color-text)]">MCQs assigned to this lecture — pointers into QBank, never copies</p>
+        <Link
+          href={`/ceephysics/bulk-import?destination=lecture&container_id=${lecture.id}&label=${encodeURIComponent(lecture.title)}`}
+          className="hm-btn-outline text-xs"
+        >
+          Bulk upload MCQs
+        </Link>
+      </div>
       {assigned.map((m) => (
         <div key={m.id} className="mt-1 flex items-center justify-between gap-2 rounded-lg bg-[var(--color-surface)] px-2 py-1.5">
           <span className="text-xs text-[var(--color-text)]">#{m.question_id} — {m.question_text}</span>

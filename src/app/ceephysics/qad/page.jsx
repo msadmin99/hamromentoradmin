@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
@@ -134,6 +135,12 @@ function SetCard({ set, onChanged }) {
       {expanded && detail && (
         <div className="mt-3 flex flex-col gap-3 border-t border-[var(--color-border)] pt-3">
           {error && <p className="text-xs text-brand-red">{error}</p>}
+          <Link
+            href={`/ceephysics/bulk-import?destination=qad&container_id=${set.id}&label=${encodeURIComponent(set.title)}`}
+            className="hm-btn-outline self-start text-xs"
+          >
+            Bulk upload MCQs
+          </Link>
           {detail.questions.map((q, i) => (
             <div key={q.id} className="flex items-center justify-between rounded-lg bg-[var(--color-surface-muted)] px-3 py-2 text-xs">
               <span className="text-[var(--color-text)]">{i + 1}. {q.question_text}</span>

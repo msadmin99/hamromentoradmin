@@ -8,7 +8,7 @@ export default function CeePhysicsBulkImportPage() {
   return (
     <RequireCeePhysicsStaff>
       <CeePhysicsShell>
-        <BulkImportMcq mode="chapter" title="Bulk MCQ Upload" />
+        <BulkImportMcq destination="qbank" title="Bulk MCQ Upload" />
       </CeePhysicsShell>
     </RequireCeePhysicsStaff>
   );

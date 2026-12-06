@@ -8,7 +8,7 @@ export default function CeePhysicsPyqBulkImportPage() {
   return (
     <RequireCeePhysicsStaff>
       <CeePhysicsShell>
-        <BulkImportMcq mode="pyq" title="Bulk Upload PYQ Papers" />
+        <BulkImportMcq destination="pyq" title="Bulk Upload PYQ Papers" />
       </CeePhysicsShell>
     </RequireCeePhysicsStaff>
   );

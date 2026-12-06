@@ -135,6 +135,28 @@ export async function ceephysicsUploadFields(path, method, fields) {
   return data;
 }
 
+// For an authenticated binary download (e.g. the bulk-import .docx
+// template) -- a plain <a href> can't carry the Bearer token, so this
+// fetches the file with auth, then triggers the browser's normal
+// save-as via a short-lived object URL.
+export async function ceephysicsDownload(path, filename) {
+  const headers = {};
+  const { access } = getTokens();
+  if (access) headers.Authorization = `Bearer ${access}`;
+
+  const res = await fetch(`${CEEPHYSICS_API_URL}${path}`, { headers });
+  if (!res.ok) {
+    throw new Error("Couldn't download that file.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const ceephysicsApi = {
   get: (path, opts) => ceephysicsFetch(path, { ...opts, method: "GET" }),
   post: (path, body, opts) => ceephysicsFetch(path, { ...opts, method: "POST", body }),
