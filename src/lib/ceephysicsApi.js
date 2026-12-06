@@ -135,32 +135,6 @@ export async function ceephysicsUploadFields(path, method, fields) {
   return data;
 }
 
-// For a backend-generated file download (e.g. the Excel bulk-import
-// template) that needs the same Bearer auth as any other admin call --
-// a plain <a href> can't carry that header, so this fetches the bytes
-// itself and hands back a Blob for the caller to turn into a download
-// via URL.createObjectURL, same client-side-download pattern already
-// used for the CSV template (built in-browser, no auth needed there).
-export async function ceephysicsDownload(path) {
-  const headers = {};
-  const { access } = getTokens();
-  if (access) headers.Authorization = `Bearer ${access}`;
-  const res = await fetch(`${CEEPHYSICS_API_URL}${path}`, { headers });
-  if (!res.ok) {
-    let detail = "Download failed.";
-    try {
-      const data = await res.json();
-      detail = data?.detail || detail;
-    } catch {
-      // response wasn't JSON (the real file bytes) -- keep the generic message
-    }
-    const error = new Error(detail);
-    error.status = res.status;
-    throw error;
-  }
-  return res.blob();
-}
-
 export const ceephysicsApi = {
   get: (path, opts) => ceephysicsFetch(path, { ...opts, method: "GET" }),
   post: (path, body, opts) => ceephysicsFetch(path, { ...opts, method: "POST", body }),

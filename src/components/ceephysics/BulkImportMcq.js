@@ -1,35 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { ceephysicsApi, ceephysicsDownload, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
+import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 
 // Shared by qbank/bulk-import and pyq/bulk-import (CP-05, 2026-12-05):
 // the backend's bulk_import.py picks its container (chapter vs
-// exam_year) from which columns the file's header has, so the upload
-// -> preview -> confirm flow itself never changes -- only the
-// template/help text differs between the two entry points.
-//
-// CP-20 (2026-12-06, owner-authorized: "bulk import system of MCQs ...
-// as in DrGutka"): added .xlsx alongside the original .csv -- the CSV
-// template stays a client-built blob (no images possible in CSV, so
-// there's nothing the backend needs to generate); the Excel template
-// is generated server-side (qbank/bulk_import_xlsx.py) because it
-// needs real *_image columns laid out in the exact order the parser
-// expects them back.
+// exam_year) from which columns the CSV header has, so the upload ->
+// preview -> confirm flow itself never changes -- only the template/
+// help text differs between the two entry points.
 const TEMPLATES = {
   chapter: {
     header: 'subject,chapter,question_text,option_1,option_2,option_3,option_4,correct_option,explanation,marks,negative_marks,question_type,year',
     filename: 'qbank-bulk-upload-template.csv',
-    helpText: "Subject and chapter names must already exist (create them under QBank first). Imported questions land unpublished -- review and publish them from the chapter's question list after import. Excel (.xlsx) uploads can also carry a question/option/explanation diagram as an embedded picture in its *_image column.",
+    helpText: "Subject and chapter names must already exist (create them under QBank first). Imported questions land unpublished -- review and publish them from the chapter's question list after import.",
   },
   pyq: {
     header: 'exam_board,exam_year,question_text,option_1,option_2,option_3,option_4,correct_option,explanation,marks,negative_marks,question_type',
     filename: 'pyq-bulk-upload-template.csv',
-    helpText: "Exam board and year must already exist (add the year under Physics PYQs first). Imported questions land unpublished -- review and publish them from that year's question list after import. Excel (.xlsx) uploads can also carry a question/option/explanation diagram as an embedded picture in its *_image column.",
+    helpText: "Exam board and year must already exist (add the year under Physics PYQs first). Imported questions land unpublished -- review and publish them from that year's question list after import.",
   },
 };
 
-function downloadCsvTemplate(mode) {
+function downloadTemplate(mode) {
   const { header, filename } = TEMPLATES[mode];
   const blob = new Blob([`${header}\n`], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
@@ -38,20 +30,6 @@ function downloadCsvTemplate(mode) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-async function downloadExcelTemplate(mode, setError) {
-  try {
-    const blob = await ceephysicsDownload(`/admin/qbank/bulk-import/template/${mode}/`);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${mode}-bulk-upload-template.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
-  } catch (err) {
-    setError(err.message || "Couldn't download the Excel template.");
-  }
 }
 
 export default function BulkImportMcq({ mode, title }) {
@@ -108,14 +86,11 @@ export default function BulkImportMcq({ mode, title }) {
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <h1 className="text-lg font-bold text-[var(--color-text)]">{title}</h1>
       <p className="text-xs text-[var(--color-text-muted)]">{TEMPLATES[mode].helpText}</p>
-      <div className="flex gap-2">
-        <button onClick={() => downloadCsvTemplate(mode)} className="hm-btn-outline self-start text-xs">Download CSV template</button>
-        <button onClick={() => downloadExcelTemplate(mode, setError)} className="hm-btn-outline self-start text-xs">Download Excel template</button>
-      </div>
+      <button onClick={() => downloadTemplate(mode)} className="hm-btn-outline self-start text-xs">Download CSV template</button>
 
       {!batch && (
         <form onSubmit={handleParse} className="hm-card flex flex-col gap-3 p-4">
-          <input type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
+          <input type="file" accept=".csv" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
           {error && <p className="text-xs text-brand-red">{error}</p>}
           <button type="submit" disabled={!file || busy} className="hm-btn-primary self-start text-xs">
             {busy ? "Parsing..." : "Upload & Preview"}
@@ -161,11 +136,6 @@ export default function BulkImportMcq({ mode, title }) {
               {row.errors.length > 0 && (
                 <ul className="mt-2 list-inside list-disc text-xs text-brand-red">
                   {row.errors.map((e, i) => <li key={i}>{e}</li>)}
-                </ul>
-              )}
-              {row.warnings?.length > 0 && (
-                <ul className="mt-2 list-inside list-disc text-xs text-amber-600">
-                  {row.warnings.map((w, i) => <li key={i}>{w}</li>)}
                 </ul>
               )}
             </div>
