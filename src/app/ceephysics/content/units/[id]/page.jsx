@@ -36,6 +36,51 @@ function ChapterForm({ unitId, onCreated }) {
   );
 }
 
+// G12-CP04: the canonical Grade-XII curriculum signal (UAC-03) is
+// Unit.grade_classification -- cascades automatically down to every
+// Chapter/Topic/Subtopic beneath it that doesn't set its own. This is
+// the one place staff can actually set it (previously only writable
+// via reconcile_curriculum or a shell session).
+const GRADE_CLASSIFICATION_OPTIONS = [
+  { value: "", label: "(unclassified)" },
+  { value: "xi", label: "Grade XI" },
+  { value: "xii", label: "Grade XII" },
+  { value: "cee", label: "CEE / MECEE-BL entrance" },
+];
+
+function GradeClassificationEditor({ unit, onChanged }) {
+  const [saving, setSaving] = useState(false);
+
+  async function save(value) {
+    setSaving(true);
+    try {
+      await ceephysicsApi.patch(`/admin/content-units/${unit.id}/`, { grade_classification: value });
+      onChanged();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="hm-card flex items-center justify-between p-4">
+      <div>
+        <p className="text-sm font-semibold text-[var(--color-text)]">Grade classification</p>
+        <p className="text-xs text-[var(--color-text-muted)]">
+          Cascades to every chapter/topic/subtopic beneath this unit that doesn&apos;t set its own --
+          tag this unit &quot;Grade XII&quot; to make its content (and only its content) part of the
+          Grade-XII module.
+        </p>
+      </div>
+      <select
+        value={unit.grade_classification || ""} disabled={saving}
+        onChange={(e) => save(e.target.value)} className="hm-input w-auto"
+      >
+        {GRADE_CLASSIFICATION_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
 function UnitDetailContent() {
   const { id } = useParams();
   const [unit, setUnit] = useState(null);
@@ -67,6 +112,7 @@ function UnitDetailContent() {
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       {unit && <Link href={`/ceephysics/content/subjects/${unit.subject}`} className="text-xs font-semibold text-[var(--color-text-muted)]">← Back</Link>}
       <h1 className="text-lg font-bold text-[var(--color-text)]">{unit?.name || "Unit"} — Chapters</h1>
+      {unit && <GradeClassificationEditor unit={unit} onChanged={load} />}
       <ChapterForm unitId={id} onCreated={load} />
       {chapters.length > 3 && (
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chapters..." className="hm-input" />

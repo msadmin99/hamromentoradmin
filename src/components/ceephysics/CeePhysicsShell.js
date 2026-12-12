@@ -10,19 +10,26 @@ import { useCeePhysicsAuth } from "@/lib/ceephysics-auth-context";
 // central-admin vertical slice (content, QBank, QAD, Grade-XII, plans,
 // payments, notices, offers, students, devices) is complete. See
 // CEE_PHYSICS_PROJECT_EXECUTION.md for the full build/verification
-// history of each.
+// history of each. G12-CP04 (2026-12-10): "Grade-XII Physics" is now
+// the independent premium package's own dashboard (nine sections --
+// content, numericals, notes, past questions, MCQ, live classes,
+// packages, students), not the old always-free module settings page;
+// its sub-pages aren't all in this top-level sidebar (reachable from
+// the dashboard's own section cards instead, to keep this list short).
 const NAV_ITEMS = [
   { href: "/ceephysics", label: "Overview", icon: "📊" },
   { href: "/ceephysics/content", label: "Courses & Lectures", icon: "🎓" },
   { href: "/ceephysics/qbank", label: "QBank", icon: "📘" },
   { href: "/ceephysics/qad", label: "QAD Sets", icon: "🧩" },
-  { href: "/ceephysics/grade12", label: "Grade-XII (free)", icon: "🎒" },
+  { href: "/ceephysics/grade12", label: "Grade-XII Physics", icon: "🎒" },
   { href: "/ceephysics/payments", label: "Payments & Subscriptions", icon: "💰" },
   { href: "/ceephysics/plans", label: "Plans & Payment Methods", icon: "💳" },
   { href: "/ceephysics/notices", label: "Notices", icon: "🔔" },
   { href: "/ceephysics/offers", label: "Offers", icon: "🏷️" },
   { href: "/ceephysics/students", label: "Students", icon: "🧑‍🎓" },
+  { href: "/ceephysics/trials", label: "Trial Review & Settings", icon: "⏳" },
   { href: "/ceephysics/devices", label: "Devices", icon: "🔐" },
+  { href: "/ceephysics/website-content", label: "Website Content", icon: "🌐" },
   { href: "/ceephysics/settings", label: "Faculty & Support Info", icon: "⚙️" },
 ];
 

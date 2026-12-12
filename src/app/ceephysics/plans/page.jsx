@@ -10,10 +10,25 @@ import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 // backend model (C82, kept for internal flexibility) but neither real
 // package uses them -- this UI only exposes the actual v2.1 mechanism,
 // explicit admin-curated lecture membership (scope_lectures, C14).
+// G12-CP04: grade_xii is a third, fully independent package type --
+// never lecture-scoped via scope_lectures (its own entitlement check,
+// has_active_access(user, package_type='grade_xii'), ignores scope
+// entirely), so the LecturePicker below is hidden for it. Its expiry
+// is the plan's own fixed_expiry_at (an absolute date every purchaser
+// shares, e.g. the NEB exam date) rather than a per-purchase
+// duration_days window.
 const PACKAGE_TYPES = [
   { value: "complete", label: "Complete Physics" },
   { value: "crash", label: "Crash Course" },
+  { value: "grade_xii", label: "Grade-XII Physics" },
 ];
+
+function toDatetimeLocalValue(isoString) {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 function buildLectureGroups(courses, subjects, units, chapters, lectures) {
   const courseById = Object.fromEntries(courses.map((c) => [c.id, c]));
@@ -162,14 +177,23 @@ function PlanForm({ lectureGroups, onCreated }) {
       </div>
 
       <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Price in NPR (leave blank until decided -- cannot be purchased without one)" className="hm-input" />
-      <input type="number" value={durationDays} onChange={(e) => setDurationDays(e.target.value)} placeholder="Duration in days (blank = lifetime)" className="hm-input" />
 
-      <LecturePicker groups={lectureGroups} selected={scopeLectures} onChange={setScopeLectures} />
-
-      <label className="flex items-center gap-2 text-xs text-[var(--color-text)]">
-        <input type="checkbox" checked={includesVideo} onChange={(e) => setIncludesVideo(e.target.checked)} />
-        Includes recorded-lecture video access
-      </label>
+      {packageType === "grade_xii" ? (
+        <p className="text-xs text-[var(--color-text-muted)]">
+          Grade-XII Physics has no lecture-membership scope and no rolling duration -- it grants its
+          own independent entitlement outright, expiring on the absolute exam date set after creating
+          it (edit this package below once created).
+        </p>
+      ) : (
+        <>
+          <input type="number" value={durationDays} onChange={(e) => setDurationDays(e.target.value)} placeholder="Duration in days (blank = lifetime)" className="hm-input" />
+          <LecturePicker groups={lectureGroups} selected={scopeLectures} onChange={setScopeLectures} />
+          <label className="flex items-center gap-2 text-xs text-[var(--color-text)]">
+            <input type="checkbox" checked={includesVideo} onChange={(e) => setIncludesVideo(e.target.checked)} />
+            Includes recorded-lecture video access
+          </label>
+        </>
+      )}
 
       {error && <p className="text-xs text-brand-red">{error}</p>}
       <button type="submit" disabled={submitting} className="hm-btn-primary self-start text-xs">
@@ -185,10 +209,14 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
   const [upgradePrice, setUpgradePrice] = useState(plan.upgrade_price ?? "");
   const [renewalPrice, setRenewalPrice] = useState(plan.renewal_price ?? "");
   const [durationDays, setDurationDays] = useState(plan.duration_days ?? "");
+  const [fixedExpiryAt, setFixedExpiryAt] = useState(toDatetimeLocalValue(plan.fixed_expiry_at));
+  const [expiryConfirmed, setExpiryConfirmed] = useState(plan.grade_xii_expiry_confirmed);
   const [includesVideo, setIncludesVideo] = useState(plan.includes_video_access);
   const [scopeLectures, setScopeLectures] = useState(plan.scope_lectures || []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const isGradeXii = plan.package_type === "grade_xii";
+  const expiryIsReal = Boolean(plan.fixed_expiry_at) && new Date(plan.fixed_expiry_at) > new Date() && plan.grade_xii_expiry_confirmed;
 
   async function toggleActive() {
     await ceephysicsApi.patch(`/admin/plans/${plan.id}/`, { is_active: !plan.is_active });
@@ -199,14 +227,26 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
     setSaving(true);
     setError("");
     try {
-      await ceephysicsApi.patch(`/admin/plans/${plan.id}/`, {
+      const updated = await ceephysicsApi.patch(`/admin/plans/${plan.id}/`, {
         price: price === "" ? null : price,
         upgrade_price: upgradePrice === "" ? null : upgradePrice,
         renewal_price: renewalPrice === "" ? null : renewalPrice,
-        duration_days: durationDays === "" ? null : Number(durationDays),
-        includes_video_access: includesVideo,
-        scope_lectures: scopeLectures,
+        ...(isGradeXii
+          ? {
+              fixed_expiry_at: fixedExpiryAt ? new Date(fixedExpiryAt).toISOString() : null,
+              grade_xii_expiry_confirmed: expiryConfirmed,
+            }
+          : {
+              duration_days: durationDays === "" ? null : Number(durationDays),
+              includes_video_access: includesVideo,
+              scope_lectures: scopeLectures,
+            }),
       });
+      // The backend always clears grade_xii_expiry_confirmed whenever
+      // the date itself changes in the same request (deliberately --
+      // see SubscriptionPlan.grade_xii_expiry_confirmed) -- resync from
+      // its real response rather than trusting the checkbox we sent.
+      if (isGradeXii) setExpiryConfirmed(updated.grade_xii_expiry_confirmed);
       setEditing(false);
       onChanged();
     } catch (err) {
@@ -224,13 +264,23 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
         <div>
           <p className="text-sm font-semibold text-[var(--color-text)]">{plan.name}</p>
           <p className="text-xs text-[var(--color-text-muted)]">
-            {typeLabel} · {plan.price === null ? "Price not set" : `Rs. ${plan.price}`} · {plan.duration_days ? `${plan.duration_days} days` : "Lifetime"}
-            {!plan.includes_video_access && " · No video access"}
+            {typeLabel} · {plan.price === null ? "Price not set" : `Rs. ${plan.price}`} ·{" "}
+            {isGradeXii
+              ? (plan.fixed_expiry_at ? `Expires ${new Date(plan.fixed_expiry_at).toLocaleDateString()}` : "No expiry date set yet")
+              : (plan.duration_days ? `${plan.duration_days} days` : "Lifetime")}
+            {!isGradeXii && !plan.includes_video_access && " · No video access"}
             {plan.upgrade_price !== null && ` · Upgrade: Rs. ${plan.upgrade_price}`}
           </p>
-          <p className="text-xs text-[var(--color-text-muted)]">
-            {(plan.scope_lecture_titles || []).length} lecture(s) in this package
-          </p>
+          {!isGradeXii && (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {(plan.scope_lecture_titles || []).length} lecture(s) in this package
+            </p>
+          )}
+          {isGradeXii && (
+            <p className={`text-xs font-semibold ${expiryIsReal ? "text-brand-green" : "text-amber-700"}`}>
+              {expiryIsReal ? "Real enrollment date confirmed -- paid enrollment is enabled." : "⚠ Not confirmed -- real paid enrollment stays disabled until a real date is set and confirmed."}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${plan.is_active ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}>
@@ -254,12 +304,31 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
             placeholder="Renewal price (blank = same as price)"
             className="hm-input"
           />
-          <input type="number" value={durationDays} onChange={(e) => setDurationDays(e.target.value)} placeholder="Duration in days (blank = lifetime)" className="hm-input" />
-          <label className="flex items-center gap-2 text-xs text-[var(--color-text)]">
-            <input type="checkbox" checked={includesVideo} onChange={(e) => setIncludesVideo(e.target.checked)} />
-            Includes recorded-lecture video access
-          </label>
-          <LecturePicker groups={lectureGroups} selected={scopeLectures} onChange={setScopeLectures} />
+          {isGradeXii ? (
+            <div className="flex flex-col gap-2">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">
+                Absolute examination expiry (every purchaser shares this exact date -- never hardcode it, set it here)
+              </label>
+              <input type="datetime-local" value={fixedExpiryAt} onChange={(e) => setFixedExpiryAt(e.target.value)} className="hm-input" />
+              <label className="flex items-center gap-2 text-xs text-[var(--color-text)]">
+                <input type="checkbox" checked={expiryConfirmed} onChange={(e) => setExpiryConfirmed(e.target.checked)} />
+                This is the real, owner-confirmed examination date -- not a placeholder.
+              </label>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Real paid enrollment stays disabled until this is checked. Changing the date above always clears this
+                checkbox again (even in the same save) -- confirming is always its own deliberate step.
+              </p>
+            </div>
+          ) : (
+            <>
+              <input type="number" value={durationDays} onChange={(e) => setDurationDays(e.target.value)} placeholder="Duration in days (blank = lifetime)" className="hm-input" />
+              <label className="flex items-center gap-2 text-xs text-[var(--color-text)]">
+                <input type="checkbox" checked={includesVideo} onChange={(e) => setIncludesVideo(e.target.checked)} />
+                Includes recorded-lecture video access
+              </label>
+              <LecturePicker groups={lectureGroups} selected={scopeLectures} onChange={setScopeLectures} />
+            </>
+          )}
           {error && <p className="text-xs text-brand-red">{error}</p>}
           <button onClick={save} disabled={saving} className="hm-btn-primary self-start text-xs">
             {saving ? "Saving..." : "Save changes"}
@@ -271,8 +340,11 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
 }
 
 function PaymentMethodForm({ onCreated }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState("Bank QR");
   const [instructions, setInstructions] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [accountHolderName, setAccountHolderName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
   const [qrImage, setQrImage] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -284,9 +356,10 @@ function PaymentMethodForm({ onCreated }) {
     try {
       await ceephysicsUploadFields("/admin/payment-methods/", "POST", {
         name, instructions, is_active: "true",
+        bank_name: bankName, account_holder_name: accountHolderName, account_number: accountNumber,
         ...(qrImage ? { qr_code_image: qrImage } : {}),
       });
-      setName(""); setInstructions(""); setQrImage(null);
+      setName("Bank QR"); setInstructions(""); setBankName(""); setAccountHolderName(""); setAccountNumber(""); setQrImage(null);
       onCreated();
     } catch (err) {
       setError(err.message || "Couldn't create the payment method.");
@@ -298,9 +371,20 @@ function PaymentMethodForm({ onCreated }) {
   return (
     <form onSubmit={handleSubmit} className="hm-card flex flex-col gap-3 p-4">
       <p className="text-sm font-semibold text-[var(--color-text)]">New payment method</p>
-      <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (e.g. eSewa)" className="hm-input" />
+      <p className="text-xs text-[var(--color-text-muted)]">
+        CEE Physics accepts payment exclusively through the company Bank QR with manual admin verification -- do not
+        create a dedicated eSewa/Khalti/wallet method here. Normally there is exactly one real Bank QR row below;
+        only create another if the owner has explicitly approved a second one.
+      </p>
+      <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (e.g. Bank QR)" className="hm-input" />
       <textarea required value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Instructions shown to students" rows={2} className="hm-input" />
-      <input type="file" accept="image/*" onChange={(e) => setQrImage(e.target.files?.[0] || null)} className="text-xs" />
+      <input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Bank name" className="hm-input" />
+      <input value={accountHolderName} onChange={(e) => setAccountHolderName(e.target.value)} placeholder="Account holder name" className="hm-input" />
+      <input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} placeholder="Bank account number" className="hm-input" />
+      <div>
+        <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Bank QR image</label>
+        <input type="file" accept="image/*" onChange={(e) => setQrImage(e.target.files?.[0] || null)} className="text-xs" />
+      </div>
       {error && <p className="text-xs text-brand-red">{error}</p>}
       <button type="submit" disabled={submitting} className="hm-btn-primary self-start text-xs">
         {submitting ? "Creating..." : "Create payment method"}
@@ -310,23 +394,91 @@ function PaymentMethodForm({ onCreated }) {
 }
 
 function PaymentMethodRow({ method, onChanged }) {
+  const [editing, setEditing] = useState(false);
+  const [bankName, setBankName] = useState(method.bank_name || "");
+  const [accountHolderName, setAccountHolderName] = useState(method.account_holder_name || "");
+  const [accountNumber, setAccountNumber] = useState(method.account_number || "");
+  const [instructions, setInstructions] = useState(method.instructions || "");
+  const [qrImage, setQrImage] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const isConfigured = Boolean(method.bank_name && method.account_holder_name && method.account_number && method.qr_code_image);
+
   async function toggleActive() {
     await ceephysicsApi.patch(`/admin/payment-methods/${method.id}/`, { is_active: !method.is_active });
     onChanged();
   }
 
+  async function save() {
+    setSaving(true);
+    setError("");
+    try {
+      await ceephysicsUploadFields(`/admin/payment-methods/${method.id}/`, "PATCH", {
+        bank_name: bankName, account_holder_name: accountHolderName, account_number: accountNumber,
+        instructions,
+        ...(qrImage ? { qr_code_image: qrImage } : {}),
+      });
+      setEditing(false);
+      setQrImage(null);
+      onChanged();
+    } catch (err) {
+      setError(err.message || "Couldn't save changes.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <div className="hm-card flex items-center justify-between p-4">
-      <div>
-        <p className="text-sm font-semibold text-[var(--color-text)]">{method.name}</p>
-        <p className="text-xs text-[var(--color-text-muted)]">{method.instructions}</p>
+    <div className="hm-card flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-start gap-3">
+          {method.qr_code_image ? (
+            /* eslint-disable-next-line @next/next/no-img-element -- plain MEDIA storage, not a signed URL */
+            <img src={method.qr_code_image} alt="Bank QR" className="h-16 w-16 flex-none rounded-lg border border-[var(--color-border)] object-contain" />
+          ) : (
+            <div className="h-16 w-16 flex-none rounded-lg border border-dashed border-[var(--color-border)]" />
+          )}
+          <div>
+            <p className="text-sm font-semibold text-[var(--color-text)]">{method.name}</p>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {method.bank_name || "Bank name not set"} · {method.account_holder_name || "Account holder not set"} · {method.account_number || "Account number not set"}
+            </p>
+            <p className="text-xs text-[var(--color-text-muted)]">{method.instructions}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${method.is_active ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}>
+            {method.is_active ? "Active" : "Hidden"}
+          </span>
+          <button onClick={toggleActive} className="hm-btn-outline text-xs">{method.is_active ? "Hide" : "Show"}</button>
+          <button onClick={() => setEditing((v) => !v)} className="hm-btn-outline text-xs">{editing ? "Close" : "Edit"}</button>
+        </div>
       </div>
-      <div className="flex items-center gap-2">
-        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${method.is_active ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}>
-          {method.is_active ? "Active" : "Hidden"}
-        </span>
-        <button onClick={toggleActive} className="hm-btn-outline text-xs">{method.is_active ? "Hide" : "Show"}</button>
-      </div>
+
+      {method.is_active && !isConfigured && (
+        <p className="rounded-lg bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-800">
+          ⚠ Setup required -- bank name, account holder name, account number and a real QR image must all be set
+          before real payment collection should go live. Students will see a payment-unavailable state until then.
+        </p>
+      )}
+
+      {editing && (
+        <div className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-3">
+          <input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Bank name" className="hm-input" />
+          <input value={accountHolderName} onChange={(e) => setAccountHolderName(e.target.value)} placeholder="Account holder name" className="hm-input" />
+          <input value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} placeholder="Bank account number" className="hm-input" />
+          <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Instructions shown to students" rows={2} className="hm-input" />
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Replace Bank QR image</label>
+            <input type="file" accept="image/*" onChange={(e) => setQrImage(e.target.files?.[0] || null)} className="text-xs" />
+          </div>
+          {error && <p className="text-xs text-brand-red">{error}</p>}
+          <button onClick={save} disabled={saving} className="hm-btn-primary self-start text-xs">
+            {saving ? "Saving..." : "Save changes"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
