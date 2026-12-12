@@ -4,15 +4,83 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
-import AcademicTree from "@/components/ceephysics/AcademicTree";
-import CompactLectureList from "@/components/ceephysics/CompactLectureList";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
-// v2.1 §7: Grade-XII is a restored, permanent, always-free module --
-// free after registration or login, never commercially packaged, never
-// divided into Complete Physics/Crash Course, no annual batches. This
-// page is the module's own settings/overview (the live enable toggle +
-// admin audit trail), same shape as CEE Prep's reference grade12/page.jsx.
+// G12-CP04: the Grade-XII Physics Master Plan v1.1 Overview dashboard --
+// real backend statistics only (/admin/grade12/overview/, G12-CP04),
+// each linking to the section that actually manages it. Replaces the
+// old G12-09/v2.1 "free module settings" page (EnableToggle/AuditLog
+// below are the only two pieces carried over unchanged -- the module
+// itself is still toggleable, and the audit trail is still useful).
+
+function StatCard({ label, value, href }) {
+  const body = (
+    <div className="hm-card flex flex-col gap-1 p-4">
+      <p className="text-2xl font-bold text-[var(--color-text)]">{value}</p>
+      <p className="text-xs text-[var(--color-text-muted)]">{label}</p>
+    </div>
+  );
+  return href ? <Link href={href} className="transition hover:opacity-80">{body}</Link> : body;
+}
+
+function SectionCard({ title, description, href }) {
+  return (
+    <Link href={href} className="hm-card flex flex-col gap-1 p-4 transition hover:bg-[var(--color-surface-muted)]">
+      <p className="text-sm font-semibold text-[var(--color-text)]">{title}</p>
+      <p className="text-xs text-[var(--color-text-muted)]">{description}</p>
+    </Link>
+  );
+}
+
+function Overview() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+
+  function load() {
+    ceephysicsApi.get("/admin/grade12/overview/").then(setData).catch((err) => setError(err.message));
+  }
+
+  useEffect(load, []);
+
+  if (error) return <p className="text-sm text-brand-red">{error}</p>;
+  if (!data) return <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <StatCard label="Published lectures" value={data.published_lectures} href="/ceephysics/grade12/content" />
+        <StatCard label="Numerical solutions" value={data.published_numericals} href="/ceephysics/grade12/numericals" />
+        <StatCard label="Physics notes" value={data.published_notes} href="/ceephysics/grade12/notes" />
+        <StatCard label="NEB past questions" value={data.published_past_questions} href="/ceephysics/grade12/past-questions" />
+        <StatCard label="Published MCQs" value={data.published_mcqs} href="/ceephysics/grade12/mcq" />
+        <StatCard label="Active premium students" value={data.active_premium_students} href="/ceephysics/students?package=grade_xii" />
+        <StatCard label="Complimentary students" value={data.complimentary_students} href="/ceephysics/students?package=grade_xii" />
+        <StatCard label="Pending payments" value={data.pending_payments} href="/ceephysics/payments" />
+        <StatCard label="Upcoming live classes" value={data.upcoming_live_classes} href="/ceephysics/grade12/live-classes" />
+        <StatCard label="Draft / unpublished" value={data.draft_resources} />
+      </div>
+
+      <div className="hm-card flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <p className="text-sm font-semibold text-[var(--color-text)]">Package: Grade-XII Physics</p>
+          {data.package ? (
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {data.package.name} · {data.package.price === null ? "Price not set" : `Rs. ${data.package.price}`} ·{" "}
+              {data.package.fixed_expiry_at
+                ? `Expires ${new Date(data.package.fixed_expiry_at).toLocaleDateString()}`
+                : "No expiry date set yet"}
+              {" · "}{data.package.is_active ? "Available for purchase" : "Hidden"}
+            </p>
+          ) : (
+            <p className="text-xs text-brand-red">No Grade-XII package exists yet.</p>
+          )}
+        </div>
+        <Link href="/ceephysics/plans" className="hm-btn-outline text-xs">Manage pricing</Link>
+      </div>
+    </div>
+  );
+}
+
 function EnableToggle() {
   const [settings, setSettings] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -48,7 +116,7 @@ function EnableToggle() {
         <p className="text-sm font-semibold text-[var(--color-text)]">Grade-XII module</p>
         <p className="text-xs text-[var(--color-text-muted)]">
           {settings.grade_xii_enabled
-            ? "Enabled — the free Grade-XII tab and its APIs are live for students."
+            ? "Enabled — the Grade-XII tab and its APIs are live for students."
             : "Disabled — every /api/grade12/... endpoint returns 404; the mobile tab shows no content."}
         </p>
         {error && <p className="mt-1 text-xs text-brand-red">{error}</p>}
@@ -98,51 +166,31 @@ function AuditLog() {
 }
 
 function Grade12Content() {
-  const [courseId, setCourseId] = useState(null);
-  const [showAudit, setShowAudit] = useState(false);
-
-  useEffect(() => {
-    ceephysicsApi.get("/admin/courses/").then((courses) => {
-      setCourseId((courses.find((c) => c.programme === "grade_xii") || courses[0])?.id || null);
-    });
-  }, []);
-
   return (
-    <div className="flex h-[calc(100vh-56px)] flex-col gap-3 p-4 sm:p-6">
-      <div>
-        <h1 className="text-lg font-bold text-[var(--color-text)]">Grade-XII Management</h1>
-        <p className="text-xs text-[var(--color-text-muted)]">
-          Free Physics curriculum tier — free after registration or login, never a commercial package, never
-          divided into Complete Physics/Crash Course (v2.1 §7). Video lectures, PDF notes, practice MCQs and
-          structured explanations all reuse the same Lecture Builder and Academic Content Studio as the paid
-          catalog.
-        </p>
-      </div>
+    <div className="flex flex-col gap-4 p-4 sm:p-6">
+      <h1 className="text-lg font-bold text-[var(--color-text)]">Grade-XII Physics</h1>
+      <p className="text-xs text-[var(--color-text-muted)]">
+        Independent NPR 1,499 premium package (Grade-XII Physics Master Plan v1.1) -- its own
+        package_type=&apos;grade_xii&apos; entitlement, never merged with Complete Physics/Crash
+        Course. Lecture video and question/problem text are always free; everything else below
+        requires the package unless marked a free sample.
+      </p>
 
+      <Overview />
       <EnableToggle />
 
-      <div className="flex flex-wrap gap-2">
-        <Link href="/ceephysics/qbank/overview" className="hm-btn-outline text-xs">Manage QBank subjects/MCQs</Link>
-        <Link href="/ceephysics/qbank/bulk-import" className="hm-btn-outline text-xs">Bulk upload MCQs</Link>
-        <Link href="/ceephysics/qad" className="hm-btn-outline text-xs">QAD Management</Link>
-        <button type="button" onClick={() => setShowAudit((v) => !v)} className="hm-btn-outline text-xs">
-          {showAudit ? "Hide" : "Show"} admin audit log
-        </button>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <SectionCard title="Academic Content & Lectures" description="Curriculum, lectures, video, notes, MCQ assignment -- the existing Lecture Builder, scoped to Grade-XII." href="/ceephysics/grade12/content" />
+        <SectionCard title="Numerical Solutions" description="Six-tab builder: question, video, written solution, PDF notes, classification, review." href="/ceephysics/grade12/numericals" />
+        <SectionCard title="Physics Notes" description="PDF notes library across every Grade-XII lecture." href="/ceephysics/grade12/notes" />
+        <SectionCard title="NEB Past Questions" description="Real examination questions by year, with written solutions and linked lectures." href="/ceephysics/grade12/past-questions" />
+        <SectionCard title="MCQ Practice" description="The existing QBank Question Library, scoped to Grade-XII chapters." href="/ceephysics/grade12/mcq" />
+        <SectionCard title="Live Classes" description="Schedule, edit, cancel and complete Zoom sessions." href="/ceephysics/grade12/live-classes" />
+        <SectionCard title="Packages & Pricing" description="Price, absolute exam expiry, and availability -- the existing Plans page." href="/ceephysics/plans" />
+        <SectionCard title="Students & Access" description="Search, package filter, payment verification, complimentary grants -- the existing Students/Payments pages." href="/ceephysics/students?package=grade_xii" />
       </div>
 
-      {showAudit && <AuditLog />}
-
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)]">
-        {courseId ? (
-          <AcademicTree
-            courseId={courseId}
-            readOnly
-            renderChapterBody={(chapter, helpers) => <CompactLectureList chapter={chapter} {...helpers} />}
-          />
-        ) : (
-          <p className="p-4 text-sm text-[var(--color-text-muted)]">Loading…</p>
-        )}
-      </div>
+      <AuditLog />
     </div>
   );
 }

@@ -34,7 +34,7 @@ export default function CeePhysicsLoginPage() {
           <Image src="/ceephysics/logo.png" alt="" width={48} height={48} className="rounded-full" />
           <h1 className="text-lg font-extrabold text-[var(--color-text)]">CEE Physics Admin</h1>
           <p className="text-center text-xs text-[var(--color-text-muted)]">
-            Separate account from DrGutka and CEE Prep -- CEE Physics&apos;s own staff credentials.
+            Separate account from DrGutka, using CEE Physics&apos;s own staff credentials.
           </p>
         </div>
 

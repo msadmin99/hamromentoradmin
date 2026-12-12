@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
@@ -63,6 +64,16 @@ function PurchaseRow({ purchase, onChanged }) {
   const [error, setError] = useState("");
 
   async function approve() {
+    // A screenshot alone never establishes that payment was received --
+    // this is the explicit manual-verification confirmation the admin
+    // must give before any approval, not just a generic "are you sure".
+    const confirmed = confirm(
+      `Confirm manual verification:\n\nI have personally checked the company's bank account/statement and confirmed that ` +
+      `this exact payment (ref: ${purchase.payment_reference || "—"}) for NPR ${purchase.price_at_purchase ?? "—"} ` +
+      `was actually received for ${purchase.plan_name}.\n\n` +
+      `Approve and activate access now?`,
+    );
+    if (!confirmed) return;
     setBusy(true);
     setError("");
     try {
@@ -114,9 +125,15 @@ function PurchaseRow({ purchase, onChanged }) {
     <div className="hm-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-[var(--color-text)]">{purchase.username} <span className="text-[var(--color-text-muted)]">({purchase.email})</span></p>
+          <p className="text-sm font-semibold text-[var(--color-text)]">
+            {purchase.username} <span className="text-[var(--color-text-muted)]">({purchase.email})</span>
+            {" "}
+            <Link href={`/ceephysics/students?search=${encodeURIComponent(purchase.username)}`} className="text-xs font-semibold text-brand-blue">
+              view entitlements →
+            </Link>
+          </p>
           <p className="text-xs text-[var(--color-text-muted)]">
-            {purchase.plan_name} · {purchase.payment_method_name || "—"} · ref: {purchase.payment_reference || "—"}
+            {purchase.plan_name} · NPR {purchase.price_at_purchase ?? "—"} · {purchase.payment_method_name || "—"} · ref: {purchase.payment_reference || "—"}
           </p>
           <p className="text-xs text-[var(--color-text-muted)]">Submitted {new Date(purchase.submitted_at).toLocaleString()}</p>
         </div>
@@ -154,8 +171,74 @@ function PurchaseRow({ purchase, onChanged }) {
   );
 }
 
+const PACKAGE_FILTERS = [
+  { value: "", label: "All packages" },
+  { value: "complete", label: "Complete Physics" },
+  { value: "crash", label: "Crash Course" },
+  { value: "grade_xii", label: "Grade-XII Physics" },
+];
+
+function ComplimentaryGrantForm({ onGranted }) {
+  const [plans, setPlans] = useState([]);
+  const [username, setUsername] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    ceephysicsApi.get("/admin/plans/").then((data) => {
+      setPlans(data);
+      if (data.length) setPlanId(String(data[0].id));
+    });
+  }, []);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setSuccess("");
+    try {
+      await ceephysicsApi.post("/admin/purchases/complimentary/", {
+        username, plan_id: Number(planId), note,
+      });
+      setSuccess(`Complimentary access granted to ${username}.`);
+      setUsername(""); setNote("");
+      onGranted();
+    } catch (err) {
+      setError(err.message || "Couldn't grant complimentary access.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="hm-card flex flex-col gap-3 p-4">
+      <p className="text-sm font-semibold text-[var(--color-text)]">Grant complimentary access</p>
+      <p className="text-xs text-[var(--color-text-muted)]">
+        Creates an already-approved purchase with no real payment -- identical academic access to a
+        paying student, excluded from revenue reporting. Works for any package, including Grade-XII.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <input required value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Student username" className="hm-input flex-1" />
+        <select required value={planId} onChange={(e) => setPlanId(e.target.value)} className="hm-input w-auto">
+          {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </div>
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional -- why this was granted)" className="hm-input" />
+      {error && <p className="text-xs text-brand-red">{error}</p>}
+      {success && <p className="text-xs text-brand-green">{success}</p>}
+      <button type="submit" disabled={submitting} className="hm-btn-primary self-start text-xs">
+        {submitting ? "Granting..." : "Grant access"}
+      </button>
+    </form>
+  );
+}
+
 function PaymentsContent() {
   const [tab, setTab] = useState("pending");
+  const [packageFilter, setPackageFilter] = useState("");
   const [purchases, setPurchases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -163,18 +246,28 @@ function PaymentsContent() {
   function load() {
     setLoading(true);
     setError("");
+    const params = new URLSearchParams();
+    if (tab) params.set("status", tab);
+    if (packageFilter) params.set("package_type", packageFilter);
+    const qs = params.toString();
     ceephysicsApi
-      .get(`/admin/purchases/${tab ? `?status=${tab}` : ""}`)
+      .get(`/admin/purchases/${qs ? `?${qs}` : ""}`)
       .then(setPurchases)
       .catch((err) => setError(err.message || "Couldn't load purchases."))
       .finally(() => setLoading(false));
   }
 
-  useEffect(load, [tab]);
+  useEffect(load, [tab, packageFilter]);
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <h1 className="text-lg font-bold text-[var(--color-text)]">Payments & Subscriptions</h1>
+
+      <ComplimentaryGrantForm onGranted={load} />
+
+      <select value={packageFilter} onChange={(e) => setPackageFilter(e.target.value)} className="hm-input w-auto self-start">
+        {PACKAGE_FILTERS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+      </select>
 
       <div className="flex gap-2 overflow-x-auto">
         {TABS.map((t) => (

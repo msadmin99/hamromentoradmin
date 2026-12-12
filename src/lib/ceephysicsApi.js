@@ -160,6 +160,7 @@ export async function ceephysicsDownload(path, filename) {
 export const ceephysicsApi = {
   get: (path, opts) => ceephysicsFetch(path, { ...opts, method: "GET" }),
   post: (path, body, opts) => ceephysicsFetch(path, { ...opts, method: "POST", body }),
+  put: (path, body, opts) => ceephysicsFetch(path, { ...opts, method: "PUT", body }),
   patch: (path, body, opts) => ceephysicsFetch(path, { ...opts, method: "PATCH", body }),
   del: (path, opts) => ceephysicsFetch(path, { ...opts, method: "DELETE" }),
 };

@@ -35,6 +35,11 @@ const FACULTY_SOCIAL_FIELDS = [
   { key: "social_instagram_url", label: "Instagram URL" },
 ];
 
+const WEBSITE_CONTENT_FIELDS = [
+  { key: "promotional_video_url", label: "Promotional video URL (leave blank to hide this section)" },
+  { key: "play_store_url", label: "Official Play Store URL (leave blank until actually published)" },
+];
+
 function FacultyProfileSection({ settings, setSettings }) {
   const fileRef = useRef(null);
   const [uploading, setUploading] = useState(false);
@@ -178,6 +183,30 @@ function SettingsForm() {
             see FacultyProfileSection) -- everything else here is plain
             state, saved by this same form's one submit button below. */}
         <FacultyProfileSection settings={settings} setSettings={setSettings} />
+
+        <div className="hm-card flex max-w-lg flex-col gap-3 p-4">
+          <h2 className="text-sm font-bold text-[var(--color-text)]">Website content: app & promo</h2>
+          <label className="flex items-center gap-2 text-sm text-[var(--color-text)]">
+            <input
+              type="checkbox" checked={settings.android_app_available}
+              onChange={(e) => setSettings({ ...settings, android_app_available: e.target.checked })}
+            />
+            Android app is available (shows the download section on the website)
+          </label>
+          {WEBSITE_CONTENT_FIELDS.map((field) => (
+            <div key={field.key}>
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">{field.label}</label>
+              <input
+                value={settings[field.key] ?? ""}
+                onChange={(e) => setSettings({ ...settings, [field.key]: e.target.value })}
+                className="hm-input"
+              />
+            </div>
+          ))}
+          <p className="text-xs text-[var(--color-text-muted)]">
+            Testimonials and app preview screenshots are managed on the <a href="/ceephysics/website-content" className="font-semibold text-brand-blue">Website Content</a> page.
+          </p>
+        </div>
 
         {error && <p className="max-w-lg rounded-lg bg-brand-red-light px-3 py-2 text-xs font-medium text-brand-red">{error}</p>}
         {savedAt && !error && <p className="text-xs font-medium text-green-700">Saved at {savedAt.toLocaleTimeString()}.</p>}
