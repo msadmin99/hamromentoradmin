@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
+import AcademicTree from "@/components/ceephysics/AcademicTree";
+import CompactLectureList from "@/components/ceephysics/CompactLectureList";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
 // v2.1 §7: Grade-XII is a restored, permanent, always-free module --
@@ -96,27 +98,51 @@ function AuditLog() {
 }
 
 function Grade12Content() {
+  const [courseId, setCourseId] = useState(null);
+  const [showAudit, setShowAudit] = useState(false);
+
+  useEffect(() => {
+    ceephysicsApi.get("/admin/courses/").then((courses) => {
+      setCourseId((courses.find((c) => c.programme === "grade_xii") || courses[0])?.id || null);
+    });
+  }, []);
+
   return (
-    <div className="flex flex-col gap-4 p-4 sm:p-6">
-      <h1 className="text-lg font-bold text-[var(--color-text)]">Grade-XII Module</h1>
-      <p className="text-xs text-[var(--color-text-muted)]">
-        Free Physics curriculum tier -- free after registration or login, never a commercial package,
-        never divided into Complete Physics/Crash Course, no annual batches (v2.1 §7). Manage its
-        content through the existing Content and QBank sections below -- create courses/subjects with
-        the &quot;Grade XII&quot; programme, then add units, chapters, lectures, YouTube links, notes and MCQs
-        exactly as for the main CEE catalog.
-      </p>
+    <div className="flex h-[calc(100vh-56px)] flex-col gap-3 p-4 sm:p-6">
+      <div>
+        <h1 className="text-lg font-bold text-[var(--color-text)]">Grade-XII Management</h1>
+        <p className="text-xs text-[var(--color-text-muted)]">
+          Free Physics curriculum tier — free after registration or login, never a commercial package, never
+          divided into Complete Physics/Crash Course (v2.1 §7). Video lectures, PDF notes, practice MCQs and
+          structured explanations all reuse the same Lecture Builder and Academic Content Studio as the paid
+          catalog.
+        </p>
+      </div>
 
       <EnableToggle />
 
       <div className="flex flex-wrap gap-2">
-        <Link href="/ceephysics/content" className="hm-btn-outline text-xs">Manage courses/subjects/lectures</Link>
-        <Link href="/ceephysics/content/youtube-import" className="hm-btn-outline text-xs">Bulk-import YouTube links</Link>
-        <Link href="/ceephysics/qbank" className="hm-btn-outline text-xs">Manage QBank subjects/MCQs</Link>
+        <Link href="/ceephysics/qbank/overview" className="hm-btn-outline text-xs">Manage QBank subjects/MCQs</Link>
         <Link href="/ceephysics/qbank/bulk-import" className="hm-btn-outline text-xs">Bulk upload MCQs</Link>
+        <Link href="/ceephysics/qad" className="hm-btn-outline text-xs">QAD Management</Link>
+        <button type="button" onClick={() => setShowAudit((v) => !v)} className="hm-btn-outline text-xs">
+          {showAudit ? "Hide" : "Show"} admin audit log
+        </button>
       </div>
 
-      <AuditLog />
+      {showAudit && <AuditLog />}
+
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)]">
+        {courseId ? (
+          <AcademicTree
+            courseId={courseId}
+            readOnly
+            renderChapterBody={(chapter, helpers) => <CompactLectureList chapter={chapter} {...helpers} />}
+          />
+        ) : (
+          <p className="p-4 text-sm text-[var(--color-text-muted)]">Loading…</p>
+        )}
+      </div>
     </div>
   );
 }

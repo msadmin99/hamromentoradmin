@@ -70,7 +70,7 @@ function YoutubeImportContent() {
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
-      <Link href="/ceephysics/content" className="text-xs font-semibold text-[var(--color-text-muted)]">← Content</Link>
+      <Link href="/ceephysics/lectures" className="text-xs font-semibold text-[var(--color-text-muted)]">← Lectures</Link>
       <h1 className="text-lg font-bold text-[var(--color-text)]">Bulk YouTube Link Import</h1>
       <p className="text-xs text-[var(--color-text-muted)]">
         Lectures must already exist (create them under Content first, with a title and chapter) --

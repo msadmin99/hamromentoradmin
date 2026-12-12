@@ -87,6 +87,15 @@ function QuestionRow({ question, onChanged }) {
           </p>
         ))}
       </div>
+      <div className="mt-2 flex items-center gap-2">
+        <span className="rounded-full bg-[var(--color-surface-muted)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--color-text-muted)]">
+          {question.content_review_status === "faculty_approved" ? "Faculty-approved"
+            : question.content_review_status === "ai_verified" ? "AI-verified" : "Content: draft"}
+        </span>
+        <Link href={`/ceephysics/explanation/${question.id}`} className="hm-btn-outline text-xs">
+          Explanation Builder
+        </Link>
+      </div>
     </div>
   );
 }

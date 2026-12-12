@@ -1,0 +1,134 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import LatexPreview from "@/components/LatexPreview";
+import { buildGraphSvg } from "@/lib/graphPlot";
+import { BLOCK_KIND_BY_TYPE, DEPTH_MODES, sanitizeSvg } from "@/lib/contentBlocks";
+
+// One reusable, read-only explanation renderer (Additional
+// Screenshot-Based Corrections + persistent-preview sections,
+// 2026-12-09) -- previously each of the Explanation Builder's own
+// live preview pane AND the Review Queue duplicated this rendering
+// (the owner's own "redundant triple-preview" complaint, counting the
+// Review Queue's embedded full builder as a second copy of the same
+// content). Now there is exactly one renderer: the Explanation
+// Builder's editor uses it for its own live preview, and the Review
+// Queue's "Academic Review" mode uses it as the *entire* content view
+// -- no raw block editor in that mode, per the owner's own explicit
+// "review-first" instruction.
+
+export function ExplanationBlockPreview({ block }) {
+  const kind = BLOCK_KIND_BY_TYPE[block.type] || "text";
+  const c = block.content || {};
+  switch (kind) {
+    case "list":
+      return (
+        <ul className="list-disc space-y-0.5 pl-5">
+          {(c.items || []).map((it, i) => <li key={i} dangerouslySetInnerHTML={{ __html: it }} />)}
+        </ul>
+      );
+    case "latex":
+      return <LatexPreview value={c.latex} />;
+    case "svg":
+      return c.svg ? (
+        <div
+          className="flex justify-center rounded-lg bg-[var(--color-surface-muted)] p-2 [&_svg]:h-auto [&_svg]:max-w-full"
+          dangerouslySetInnerHTML={{ __html: sanitizeSvg(c.svg) }}
+        />
+      ) : null;
+    case "image":
+      return c.url ? <img src={c.url} alt={c.alt_text || ""} className="max-h-56 rounded-lg" /> : null;
+    case "graph": {
+      const svg = c.equation ? buildGraphSvg({ equation: c.equation, x_min: c.x_min, x_max: c.x_max }) : null;
+      if (svg) return <div dangerouslySetInnerHTML={{ __html: svg }} />;
+      return <p className="italic text-[var(--color-text-muted)]">[graph: {c.equation || "no equation set"}]</p>;
+    }
+    case "table":
+      return (
+        <table className="w-full border-collapse text-xs">
+          <thead><tr>{(c.headers || []).map((h, i) => <th key={i} className="border border-[var(--color-border)] p-1 text-left">{h}</th>)}</tr></thead>
+          <tbody>
+            {(c.rows || []).map((row, ri) => (
+              <tr key={ri}>{row.map((cell, ci) => <td key={ci} className="border border-[var(--color-border)] p-1">{cell}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      );
+    case "option_analysis":
+      return (
+        <div className="flex flex-col gap-1">
+          {(c.options || []).map((o, i) => (
+            <p key={i} className="text-sm"><span className={o.is_correct ? "font-semibold text-brand-green" : ""}>{o.option_text}</span>{o.text ? ` — ${o.text}` : ""}</p>
+          ))}
+        </div>
+      );
+    case "deferred":
+      if (block.type === "physics_simulation" && c.component_id) {
+        return (
+          <div className="rounded-lg border border-dashed border-[var(--color-border)] p-2 text-xs text-[var(--color-text-muted)]">
+            {block.caption && <p className="mb-1 font-medium text-[var(--color-text)]">{block.caption}</p>}
+            <p>📱 Interactive: {c.component_id} ({Object.entries(c.params || {}).map(([k, v]) => `${k}=${v}`).join(", ") || "default params"})</p>
+          </div>
+        );
+      }
+      return <p className="italic text-[var(--color-text-muted)]">[{block.type}: {block.caption || "not yet authored"}]</p>;
+    default:
+      return <p dangerouslySetInnerHTML={{ __html: c.text || "" }} />;
+  }
+}
+
+export default function ExplanationPreview({ blocks, title = "Student preview", sticky = false, depth: controlledDepth, onDepthChange }) {
+  const [localDepth, setLocalDepth] = useState("detailed_learning");
+  const [dark, setDark] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const depth = controlledDepth ?? localDepth;
+  const setDepth = onDepthChange ?? setLocalDepth;
+
+  const visibleBlocks = useMemo(
+    () => (blocks || []).filter((b) => !b.depth || b.depth.includes(depth)),
+    [blocks, depth],
+  );
+
+  return (
+    <div className={`flex flex-col gap-2 ${sticky ? "lg:sticky lg:top-4 lg:self-start" : ""} ${fullscreen ? "fixed inset-0 z-50 bg-[var(--color-surface)] p-4 sm:p-6" : ""}`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-[var(--color-text)]">{title}</p>
+        <div className="flex items-center gap-1.5">
+          <select className="hm-input w-auto text-xs" value={depth} onChange={(e) => setDepth(e.target.value)}>
+            {DEPTH_MODES.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
+          </select>
+          <button type="button" onClick={() => setDark((v) => !v)} className="hm-btn-outline px-2 text-xs" aria-label="Toggle dark preview">
+            {dark ? "☀️" : "🌙"}
+          </button>
+          <button type="button" onClick={() => setFullscreen((v) => !v)} className="hm-btn-outline px-2 text-xs" aria-label="Toggle fullscreen preview">
+            {fullscreen ? "⤡" : "⤢"}
+          </button>
+        </div>
+      </div>
+      <div
+        className={`hm-card flex flex-col gap-3 overflow-x-auto overflow-y-auto p-4 ${fullscreen ? "flex-1" : "max-h-[70vh]"} ${dark ? "bg-slate-900 text-slate-100" : ""}`}
+      >
+        {visibleBlocks.length === 0 ? (
+          <p className={`text-sm ${dark ? "text-slate-400" : "text-[var(--color-text-muted)]"}`}>Nothing to show in this mode.</p>
+        ) : (
+          visibleBlocks.map((block) => (
+            <div key={block.id}>
+              {block.caption && (
+                <p className={`mb-1 text-xs font-semibold uppercase ${dark ? "text-slate-400" : "text-[var(--color-text-muted)]"}`}>{block.caption}</p>
+              )}
+              <ExplanationBlockPreview block={block} />
+            </div>
+          ))
+        )}
+      </div>
+      {!fullscreen && (
+        <p className="text-xs text-[var(--color-text-muted)]">
+          This preview approximates typography/layout only -- the real native Android renderer
+          (mobile/src/components/content-blocks/ContentBlockRenderer.tsx) is already built and live
+          in the student app. Always confirm the actual on-device appearance, especially for SVG
+          diagrams and interactive components, before approving.
+        </p>
+      )}
+    </div>
+  );
+}

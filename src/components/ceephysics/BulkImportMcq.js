@@ -1,7 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ceephysicsApi, ceephysicsUploadFields, ceephysicsDownload } from "@/lib/ceephysicsApi";
+import DuplicateComparisonDialog from "@/components/ceephysics/DuplicateComparisonDialog";
+import { ExplanationBlockPreview } from "@/components/ceephysics/ExplanationPreview";
+
+function rowAsInlineQuestion(row) {
+  const correctIndex = Number(row.raw.correct_option) - 1;
+  return {
+    text: row.raw.question_text || "",
+    explanation: row.raw.explanation || "",
+    explanation_blocks: row.raw.explanation_blocks || [],
+    options: [1, 2, 3, 4].map((n, i) => ({
+      id: `pending-${n}`, text: row.raw[`option_${n}`] || "", is_correct: i === correctIndex,
+    })),
+  };
+}
 
 // Shared by all four bulk-import entry points -- qbank/pyq's own pages
 // (legacy multi-container CSV, unchanged since CP-05/06) and the new
@@ -86,7 +101,7 @@ function EditableRow({ row, onSave, saving }) {
   );
 }
 
-export default function BulkImportMcq({ destination, title, containerId, containerLabel }) {
+export default function BulkImportMcq({ destination, title, containerId, containerLabel, unifiedChapterId, topicId, subtopicId }) {
   const [file, setFile] = useState(null);
   const [batch, setBatch] = useState(null);
   const [selected, setSelected] = useState(new Set());
@@ -95,6 +110,16 @@ export default function BulkImportMcq({ destination, title, containerId, contain
   const [error, setError] = useState("");
   const [summary, setSummary] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [compareRow, setCompareRow] = useState(null); // {row, candidateId}
+  const [expandedPreviewRows, setExpandedPreviewRows] = useState(new Set());
+
+  function togglePreview(rowNumber) {
+    setExpandedPreviewRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowNumber)) next.delete(rowNumber); else next.add(rowNumber);
+      return next;
+    });
+  }
 
   async function handleParse(e) {
     e.preventDefault();
@@ -105,6 +130,7 @@ export default function BulkImportMcq({ destination, title, containerId, contain
     try {
       const data = await ceephysicsUploadFields("/admin/qbank/bulk-import/parse/", "POST", {
         file, destination, container_id: containerId || undefined,
+        unified_chapter: unifiedChapterId || undefined, topic: topicId || undefined, subtopic: subtopicId || undefined,
       });
       setBatch(data);
       setSelected(new Set(data.rows.filter((r) => r.valid).map((r) => r.row_number)));
@@ -146,13 +172,21 @@ export default function BulkImportMcq({ destination, title, containerId, contain
   }
 
   async function handleConfirm() {
+    // Guard against a double-click importing twice (2026-12-09): the
+    // backend's own confirm endpoint is already idempotent (a repeat
+    // confirm of the same batch creates 0, not a duplicate --
+    // test_confirming_the_same_batch_twice_does_not_duplicate), but
+    // this stops the second click from even firing, rather than
+    // relying only on the backend to absorb it silently.
+    if (busy) return;
     setBusy(true);
     setError("");
+    const batchId = batch.id;
     try {
-      const result = await ceephysicsApi.post(`/admin/qbank/bulk-import/${batch.id}/confirm/`, {
+      const result = await ceephysicsApi.post(`/admin/qbank/bulk-import/${batchId}/confirm/`, {
         row_numbers: Array.from(selected),
       });
-      setSummary(result);
+      setSummary({ ...result, batchId });
       setBatch(null);
       setFile(null);
     } catch (err) {
@@ -162,13 +196,42 @@ export default function BulkImportMcq({ destination, title, containerId, contain
     }
   }
 
+  // Bulk Import Centre, step indicator (item 12, 2026-12-09): the
+  // real workflow this page has always driven is three screens --
+  // choose a file, preview/fix/check duplicates/confirm, then a done
+  // summary -- made explicit here as a step bar so the page reads as
+  // a guided wizard rather than one monolithic form. Matches the
+  // actual three screens this component renders; doesn't invent
+  // additional steps beyond what it actually does.
+  const currentStep = summary ? 3 : batch ? 2 : 1;
+  const STEPS = [
+    { n: 1, label: "Choose file" },
+    { n: 2, label: "Preview, fix & confirm" },
+    { n: 3, label: "Done" },
+  ];
+
   const helpText = containerId
-    ? `Every question in this file will be added to this ${DESTINATION_LABELS[destination]} (${containerLabel || `#${containerId}`}). Imported questions land unpublished -- review and publish them afterward.`
+    ? `Every question in this file will be added to this ${DESTINATION_LABELS[destination]} (${containerLabel || `#${containerId}`}). Imported questions land unpublished -- review and publish them afterward. A .zip with a questions.json manifest (plus any referenced SVG/image files) can also carry full explanation_blocks content; images/diagrams only upload once you confirm the import.`
     : "Subject and chapter (or exam board and year) names must already exist. Imported questions land unpublished -- review and publish them after import.";
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <h1 className="text-lg font-bold text-[var(--color-text)]">{title}</h1>
+      <div className="flex items-center gap-2 text-xs">
+        {STEPS.map((s, i) => (
+          <div key={s.n} className="flex items-center gap-2">
+            <span
+              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${
+                s.n === currentStep ? "bg-brand-blue text-white"
+                  : s.n < currentStep ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
+              }`}
+            >
+              {s.n < currentStep ? "✓" : s.n}. {s.label}
+            </span>
+            {i < STEPS.length - 1 && <span className="text-[var(--color-text-muted)]">→</span>}
+          </div>
+        ))}
+      </div>
       <p className="text-xs text-[var(--color-text-muted)]">{helpText}</p>
       <div className="flex gap-2">
         <button onClick={() => downloadCsvTemplate(destination, Boolean(containerId))} className="hm-btn-outline self-start text-xs">
@@ -184,7 +247,7 @@ export default function BulkImportMcq({ destination, title, containerId, contain
 
       {!batch && (
         <form onSubmit={handleParse} className="hm-card flex flex-col gap-3 p-4">
-          <input type="file" accept=".csv,.docx" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
+          <input type="file" accept=".csv,.docx,.zip,.json" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
           {error && <p className="text-xs text-brand-red">{error}</p>}
           <button type="submit" disabled={!file || busy} className="hm-btn-primary self-start text-xs">
             {busy ? "Parsing..." : "Upload & Preview"}
@@ -193,18 +256,42 @@ export default function BulkImportMcq({ destination, title, containerId, contain
       )}
 
       {summary && (
-        <div className="hm-card p-4 text-sm text-[var(--color-text)]">
-          Imported {summary.created} question(s).{" "}
-          {summary.skipped.length > 0 && `Skipped row(s): ${summary.skipped.join(", ")}.`}
+        <div className="hm-card flex flex-col gap-2 p-4 text-sm text-[var(--color-text)]">
+          <div className="flex items-center justify-between">
+            <span>
+              Imported {summary.created} question(s).{" "}
+              {summary.skipped.length > 0 && `Skipped row(s): ${summary.skipped.join(", ")}.`}
+            </span>
+            <button onClick={() => setSummary(null)} className="hm-btn-outline text-xs">Start a new import</button>
+          </div>
+          {summary.created > 0 && (
+            <div className="flex gap-2">
+              <Link href={`/ceephysics/qbank/library?import_batch=${summary.batchId}`} className="hm-btn-primary text-xs">
+                View imported questions
+              </Link>
+              <Link href={`/ceephysics/qbank/review-queue?import_batch=${summary.batchId}`} className="hm-btn-outline text-xs">
+                Begin academic review
+              </Link>
+            </div>
+          )}
         </div>
       )}
 
       {batch && (
         <div className="flex flex-col gap-3">
           <div className="hm-card flex items-center justify-between p-4">
-            <p className="text-sm text-[var(--color-text)]">
-              {batch.valid_count} valid, {batch.invalid_count} invalid -- select which rows to import.
-            </p>
+            <div>
+              <p className="text-sm text-[var(--color-text)]">
+                {batch.valid_count} valid, {batch.invalid_count} invalid -- select which rows to import.
+              </p>
+              {(batch.topic_name || batch.unified_chapter_name) && (
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Will be classified as: {batch.unified_chapter_name}
+                  {batch.topic_name && ` / ${batch.topic_name}`}
+                  {batch.subtopic_name && ` / ${batch.subtopic_name}`}
+                </p>
+              )}
+            </div>
             <div className="flex gap-2">
               <button onClick={handleConfirm} disabled={busy || selected.size === 0} className="hm-btn-primary text-xs">
                 {busy ? "Importing..." : `Import ${selected.size} selected`}
@@ -226,7 +313,15 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                   </div>
                 </label>
                 <div className="flex items-center gap-2">
+                  {row.raw.explanation_blocks?.length > 0 && (
+                    <span className="rounded-full bg-brand-blue/10 px-2 py-0.5 text-[10px] font-bold text-brand-blue">
+                      {row.raw.explanation_blocks.length} explanation block(s)
+                    </span>
+                  )}
                   {!row.valid && <span className="rounded-full bg-brand-red-light px-2.5 py-1 text-[10px] font-bold uppercase text-brand-red">Invalid</span>}
+                  <button type="button" className="hm-btn-outline text-xs" onClick={() => togglePreview(row.row_number)}>
+                    {expandedPreviewRows.has(row.row_number) ? "Hide preview" : "Preview"}
+                  </button>
                   {!row.valid && (
                     <button type="button" className="hm-btn-outline text-xs"
                       onClick={() => setEditingRow(editingRow === row.row_number ? null : row.row_number)}>
@@ -235,10 +330,44 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                   )}
                 </div>
               </div>
+              {expandedPreviewRows.has(row.row_number) && (
+                <div className="mt-2 rounded-lg border border-[var(--color-border)] p-3">
+                  <div className="flex flex-col gap-1">
+                    {[1, 2, 3, 4].map((n) => (
+                      <p key={n} className={`text-xs ${String(row.raw.correct_option) === String(n) ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
+                        {String(row.raw.correct_option) === String(n) ? "✓ " : "— "}{row.raw[`option_${n}`]}
+                      </p>
+                    ))}
+                  </div>
+                  {row.raw.explanation && <p className="mt-2 text-xs text-[var(--color-text)]">{row.raw.explanation}</p>}
+                  {row.raw.explanation_blocks?.length > 0 && (
+                    <div className="mt-2 flex flex-col gap-2">
+                      {row.raw.explanation_blocks.map((block) => <ExplanationBlockPreview key={block.id} block={block} />)}
+                    </div>
+                  )}
+                </div>
+              )}
               {row.errors.length > 0 && (
                 <ul className="mt-2 list-inside list-disc text-xs text-brand-red">
                   {row.errors.map((e, i) => <li key={i}>{e}</li>)}
                 </ul>
+              )}
+              {row.possible_duplicates?.length > 0 && (
+                <div className="mt-2 rounded-lg bg-brand-amber-light px-3 py-2 text-xs text-brand-amber">
+                  <p className="font-semibold">
+                    Possibly similar to {row.possible_duplicates.length} existing question(s) -- review before importing, not blocked:
+                  </p>
+                  <ul className="mt-1 list-inside list-disc">
+                    {row.possible_duplicates.map((d) => (
+                      <li key={d.question_id}>
+                        #{d.question_id} ({d.match_type.replaceAll("_", " ")}): {d.text}{" "}
+                        <button type="button" onClick={() => setCompareRow({ row, candidateId: d.question_id })} className="font-semibold underline">
+                          Compare side-by-side
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
               {editingRow === row.row_number && (
                 <EditableRow row={row} saving={rowSaving} onSave={(fields) => handleRowCorrection(row.row_number, fields)} />
@@ -246,6 +375,13 @@ export default function BulkImportMcq({ destination, title, containerId, contain
             </div>
           ))}
         </div>
+      )}
+      {compareRow && (
+        <DuplicateComparisonDialog
+          questionAInline={rowAsInlineQuestion(compareRow.row)}
+          questionBId={compareRow.candidateId}
+          onClose={() => setCompareRow(null)}
+        />
       )}
     </div>
   );

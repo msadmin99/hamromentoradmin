@@ -1,108 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
+import QuestionBulkAssociationBar from "@/components/ceephysics/QuestionBulkAssociationBar";
+import QuestionListItem from "@/components/ceephysics/QuestionListItem";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
-function QuestionForm({ chapterId, onCreated }) {
-  const [text, setText] = useState("");
-  const [options, setOptions] = useState(["", "", "", ""]);
-  const [correctIndex, setCorrectIndex] = useState(0);
-  const [explanation, setExplanation] = useState("");
-  const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  function setOption(i, value) {
-    setOptions((prev) => prev.map((o, idx) => (idx === i ? value : o)));
-  }
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setSubmitting(true);
-    setError("");
-    try {
-      await ceephysicsApi.post("/admin/qbank/questions/", {
-        chapter: chapterId, text, explanation,
-        options: options.map((text, i) => ({ text, is_correct: i === correctIndex })),
-      });
-      setText(""); setOptions(["", "", "", ""]); setCorrectIndex(0); setExplanation("");
-      onCreated();
-    } catch (err) {
-      setError(err.message || "Couldn't create the question.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="hm-card flex flex-col gap-3 p-4">
-      <p className="text-sm font-semibold text-[var(--color-text)]">New question</p>
-      <textarea required value={text} onChange={(e) => setText(e.target.value)} placeholder="Question text" rows={2} className="hm-input" />
-      {options.map((opt, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <input type="radio" name="correct" checked={correctIndex === i} onChange={() => setCorrectIndex(i)} />
-          <input required value={opt} onChange={(e) => setOption(i, e.target.value)} placeholder={`Option ${i + 1}`} className="hm-input flex-1" />
-        </div>
-      ))}
-      <textarea value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="Explanation (optional)" rows={2} className="hm-input" />
-      {error && <p className="text-xs text-brand-red">{error}</p>}
-      <button type="submit" disabled={submitting} className="hm-btn-primary self-start text-xs">
-        {submitting ? "Creating..." : "Create question (unpublished)"}
-      </button>
-    </form>
-  );
-}
-
-function QuestionRow({ question, onChanged }) {
-  async function toggleActive() {
-    await ceephysicsApi.patch(`/admin/qbank/questions/${question.id}/`, { is_active: !question.is_active });
-    onChanged();
-  }
-
-  async function toggleFreePreview() {
-    await ceephysicsApi.patch(`/admin/qbank/questions/${question.id}/`, { is_free_preview: !question.is_free_preview });
-    onChanged();
-  }
-
-  async function remove() {
-    if (!confirm("Delete this question?")) return;
-    await ceephysicsApi.del(`/admin/qbank/questions/${question.id}/`);
-    onChanged();
-  }
-
-  return (
-    <div className="hm-card p-4">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-[var(--color-text)]">{question.text}</p>
-        <div className="flex flex-none items-center gap-2">
-          {question.is_free_preview && (
-            <span className="rounded-full bg-brand-blue/10 px-2.5 py-1 text-[10px] font-bold uppercase text-brand-blue">Free sample</span>
-          )}
-          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${question.is_active ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}>
-            {question.is_active ? "Published" : "Draft"}
-          </span>
-          <button onClick={toggleFreePreview} className="hm-btn-outline text-xs">{question.is_free_preview ? "Unmark sample" : "Mark free sample"}</button>
-          <button onClick={toggleActive} className="hm-btn-outline text-xs">{question.is_active ? "Unpublish" : "Publish"}</button>
-          <button onClick={remove} className="text-xs font-semibold text-brand-red">Delete</button>
-        </div>
-      </div>
-      <div className="mt-2 flex flex-col gap-1">
-        {question.options.map((o) => (
-          <p key={o.id} className={`text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
-            {o.is_correct ? "✓ " : "— "}{o.text}
-          </p>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function ChapterQuestionsContent() {
   const { id } = useParams();
+  const [chapter, setChapter] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [selectedIds, setSelectedIds] = useState(new Set());
 
   function load() {
     setLoading(true);
@@ -110,19 +23,84 @@ function ChapterQuestionsContent() {
   }
 
   useEffect(load, [id]);
+  useEffect(() => {
+    ceephysicsApi.get(`/admin/qbank/chapters/${id}/`).then(setChapter).catch(() => undefined);
+  }, [id]);
+
+  function toggleSelect(questionId) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(questionId)) next.delete(questionId);
+      else next.add(questionId);
+      return next;
+    });
+  }
+
+  function selectAll() {
+    if (questions.length > 20 && !confirm(`Select all ${questions.length} questions in this chapter?`)) return;
+    setSelectedIds(new Set(questions.map((q) => q.id)));
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+  }
+
+  const allSelected = useMemo(
+    () => questions.length > 0 && questions.every((q) => selectedIds.has(q.id)),
+    [questions, selectedIds],
+  );
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
-      <h1 className="text-lg font-bold text-[var(--color-text)]">Questions</h1>
-      <QuestionForm chapterId={id} onCreated={load} />
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            <Link href="/ceephysics/qbank/overview" className="hover:text-brand-blue">QBank</Link>
+            {chapter && <> / {chapter.subject_name}</>}
+          </p>
+          <h1 className="text-lg font-bold text-[var(--color-text)]">{chapter ? chapter.name : "Questions"}</h1>
+        </div>
+        {/* Compact toolbar (Additional Screenshot-Based Corrections,
+            2026-12-09) -- replaces the old permanently-displayed inline
+            "New Question" form. Creation now opens the Unified Editor's
+            own creation page with this chapter pre-filled, so there is
+            exactly one place questions get authored, not two. */}
+        <div className="flex flex-none items-center gap-2">
+          <Link href={`/ceephysics/qbank/questions/new?chapter=${id}`} className="hm-btn-primary text-xs">
+            + Create question
+          </Link>
+          <Link
+            href={`/ceephysics/bulk-import?destination=qbank&container_id=${id}&label=${encodeURIComponent(chapter?.name || "")}`}
+            className="hm-btn-outline text-xs"
+          >
+            Bulk import
+          </Link>
+        </div>
+      </div>
       {loading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
       ) : questions.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">No questions yet.</p>
       ) : (
-        <div className="flex flex-col gap-3">
-          {questions.map((q) => <QuestionRow key={q.id} question={q} onChanged={load} />)}
-        </div>
+        <>
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+              <input type="checkbox" checked={allSelected} onChange={allSelected ? clearSelection : selectAll} />
+              Select all {questions.length} question(s) in this chapter
+            </label>
+          </div>
+          {selectedIds.size > 0 && (
+            <QuestionBulkAssociationBar selectedIds={selectedIds} onClearSelection={clearSelection} onDone={load} />
+          )}
+          <div className="flex flex-col gap-3">
+            {questions.map((q) => (
+              <QuestionListItem
+                key={q.id} question={q} selected={selectedIds.has(q.id)} onToggleSelect={toggleSelect}
+                onChanged={load} showOptions showChapter={false}
+              />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

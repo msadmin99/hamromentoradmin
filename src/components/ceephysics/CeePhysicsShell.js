@@ -14,9 +14,10 @@ import { useCeePhysicsAuth } from "@/lib/ceephysics-auth-context";
 const NAV_ITEMS = [
   { href: "/ceephysics", label: "Overview", icon: "📊" },
   { href: "/ceephysics/curriculum", label: "Curriculum Management", icon: "🗂️" },
-  { href: "/ceephysics/content", label: "Courses & Lectures", icon: "🎓" },
+  { href: "/ceephysics/lectures", label: "Lecture & Course Management", icon: "🎓" },
   { href: "/ceephysics/qbank", label: "QBank", icon: "📘" },
   { href: "/ceephysics/qad", label: "QAD Sets", icon: "🧩" },
+  { href: "/ceephysics/media", label: "Academic Media Library", icon: "🖼️" },
   { href: "/ceephysics/pyq", label: "Physics PYQs", icon: "📝" },
   { href: "/ceephysics/grade12", label: "Grade-XII (free)", icon: "🎒" },
   { href: "/ceephysics/payments", label: "Payments & Subscriptions", icon: "💰" },
@@ -81,7 +82,14 @@ export default function CeePhysicsShell({ children }) {
   }
 
   return (
-    <div className="flex min-h-screen">
+    // Responsive layout pass (item 16, 2026-12-09): was `min-h-screen`,
+    // which let the whole page (sidebar included) grow with content
+    // height instead of giving the sidebar and main content their own
+    // independent scroll regions -- so a tall page scrolled the
+    // sidebar out of view with it, not actually "persistent." `h-screen
+    // overflow-hidden` fixes the shell to the viewport; `<aside>` and
+    // `<main>` below each keep their own `overflow-y-auto`.
+    <div className="flex h-screen overflow-hidden">
       <aside className="hidden w-64 flex-none flex-col overflow-y-auto border-r border-[var(--color-border)] bg-white lg:flex">
         <SidebarContent pathname={pathname} />
         <div className="border-t border-[var(--color-border)] px-4 py-3">
