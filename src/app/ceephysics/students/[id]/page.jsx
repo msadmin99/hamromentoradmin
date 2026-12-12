@@ -42,20 +42,74 @@ function TrialCard({ trial, label }) {
   );
 }
 
+function DeviceActionRow({ device, onChanged }) {
+  const [busy, setBusy] = useState(false);
+
+  async function approve() {
+    setBusy(true);
+    try {
+      await ceephysicsApi.post(`/admin/devices/${device.id}/approve/`);
+      onChanged();
+    } catch (err) {
+      alert(err.message || "Couldn't approve the device.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revoke() {
+    const reason = prompt(
+      device.status === "pending" ? "Reason for rejecting this device?" : "Reason for revoking this device?"
+    );
+    if (!reason || !reason.trim()) {
+      if (reason !== null) alert("A reason is required.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await ceephysicsApi.post(`/admin/devices/${device.id}/revoke/`, { reason: reason.trim() });
+      onChanged();
+    } catch (err) {
+      alert(err.message || "Couldn't revoke the device.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center justify-between border-b border-[var(--color-border)] py-1.5 text-sm last:border-0">
+      <span>{device.platform} — {device.label || "Unlabeled"}</span>
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-semibold text-[var(--color-text-muted)]">{device.status}</span>
+        {device.status === "pending" && (
+          <button onClick={approve} disabled={busy} className="text-xs font-semibold text-brand-blue">Approve</button>
+        )}
+        {device.status !== "revoked" && (
+          <button onClick={revoke} disabled={busy} className="text-xs font-semibold text-brand-red">
+            {device.status === "pending" ? "Reject" : "Revoke"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function StudentDetailContent() {
   const { id } = useParams();
   const [student, setStudent] = useState(null);
   const [entitlements, setEntitlements] = useState(null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  function load() {
     Promise.all([
       ceephysicsApi.get(`/admin/students/${id}/`),
       ceephysicsApi.get(`/admin/students/${id}/entitlements/`),
     ])
       .then(([s, e]) => { setStudent(s); setEntitlements(e); })
       .catch((err) => setError(err.message));
-  }, [id]);
+  }
+
+  useEffect(load, [id]);
 
   if (error) return <p className="p-6 text-sm text-brand-red">{error}</p>;
   if (!student || !entitlements) return <p className="p-6 text-sm text-[var(--color-text-muted)]">Loading...</p>;
@@ -184,12 +238,7 @@ function StudentDetailContent() {
         {student.devices.length === 0 ? (
           <p className="text-xs text-[var(--color-text-muted)]">None registered.</p>
         ) : (
-          student.devices.map((d) => (
-            <div key={d.id} className="flex items-center justify-between border-b border-[var(--color-border)] py-1.5 text-sm last:border-0">
-              <span>{d.platform} — {d.label || "Unlabeled"}</span>
-              <span className="text-xs font-semibold text-[var(--color-text-muted)]">{d.status}</span>
-            </div>
-          ))
+          student.devices.map((d) => <DeviceActionRow key={d.id} device={d} onChanged={load} />)
         )}
       </Section>
     </div>
