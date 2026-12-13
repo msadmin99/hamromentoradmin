@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import EditableName from "@/components/EditableName";
 import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
+import {
+  cancelCompanionJob, checkCompanionHealth, formatBytes, formatSeconds,
+  pollCompanionJob, retryCompanionJob, STAGE_LABELS, submitCompanionJob,
+} from "@/lib/videoCompanionClient";
 
 // Integrated Lecture Builder (AAM-04, 2026-12-08): one page for
 // everything about one lecture (basic info/video/PDF notes/MCQs/course
@@ -162,6 +166,195 @@ function VideoPreviewPlayer({ lectureId }) {
 }
 
 const ACTIVE_JOB_STATUSES = new Set(["queued", "encoding", "uploading", "linking"]);
+
+const COMPANION_ACTIVE_STAGES = new Set([
+  "queued", "validating_source", "encoding", "generating_qualities", "uploading", "verifying_upload", "ready_to_attach",
+]);
+
+function CompanionVideoUpload({ lecture, onSaved }) {
+  const [health, setHealth] = useState({ checked: false, connected: false });
+  const [file, setFile] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [job, setJob] = useState(null);
+  const [jobMeta, setJobMeta] = useState(null); // { job_id, job_token }
+  const [starting, setStarting] = useState(false);
+  const [attaching, setAttaching] = useState(false);
+  const [error, setError] = useState("");
+  const [attached, setAttached] = useState(false);
+  const pollRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    checkCompanionHealth().then((result) => {
+      if (!cancelled) setHealth({ checked: true, ...result });
+    });
+    return () => {
+      cancelled = true;
+      if (pollRef.current) clearTimeout(pollRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function attachToLecture(jobStatus) {
+    setAttaching(true);
+    try {
+      await ceephysicsApi.post("/admin/lectures/import-pipeline-video/", {
+        chapter_id: lecture.chapter,
+        lecture_name: `lecture_${lecture.id}`,
+        title: lecture.title,
+        encode_log: jobStatus.encode_log,
+        upload_log: jobStatus.upload_log,
+      });
+      setAttached(true);
+      await onSaved();
+    } catch (err) {
+      setError(err.message || "Encoded and uploaded successfully, but attaching to the lecture record failed -- press Retry below, nothing was lost.");
+    } finally {
+      setAttaching(false);
+    }
+  }
+
+  function schedulePoll(jobId, jobToken) {
+    pollRef.current = setTimeout(async () => {
+      try {
+        const status = await pollCompanionJob(jobId, jobToken);
+        setJob(status);
+        if (status.stage === "ready_to_attach") {
+          await attachToLecture(status);
+        } else if (COMPANION_ACTIVE_STAGES.has(status.stage)) {
+          schedulePoll(jobId, jobToken);
+        }
+      } catch (err) {
+        setError(err.message || "Lost contact with the companion mid-job.");
+      }
+    }, 2000);
+  }
+
+  async function startUpload() {
+    if (!file) return;
+    setStarting(true);
+    setError("");
+    setAttached(false);
+    try {
+      const grant = await ceephysicsApi.post(`/admin/lectures/${lecture.id}/video/upload-grant/`, {});
+      const { job_id, job_token } = await submitCompanionJob(lecture.id, grant.grant_token, file);
+      setJobMeta({ job_id, job_token });
+      setJob({ stage: "queued", detail: "Waiting for the current job to finish.", file_size_bytes: file.size, original_filename: file.name });
+      setFile(null);
+      schedulePoll(job_id, job_token);
+    } catch (err) {
+      setError(err.message || "Couldn't start the upload.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function retry() {
+    if (!jobMeta) return;
+    setError("");
+    try {
+      const status = await retryCompanionJob(jobMeta.job_id, jobMeta.job_token);
+      setJob(status);
+      schedulePoll(jobMeta.job_id, jobMeta.job_token);
+    } catch (err) {
+      setError(err.message || "Couldn't retry.");
+    }
+  }
+
+  async function cancel() {
+    if (!jobMeta) return;
+    try {
+      const status = await cancelCompanionJob(jobMeta.job_id, jobMeta.job_token);
+      setJob(status);
+    } catch (err) {
+      setError(err.message || "Couldn't cancel.");
+    }
+  }
+
+  function onDrop(e) {
+    e.preventDefault();
+    setDragOver(false);
+    const dropped = e.dataTransfer.files?.[0];
+    if (dropped) setFile(dropped);
+  }
+
+  if (!health.checked) {
+    return <p className="text-[11px] text-[var(--color-text-muted)]">Checking for the local upload companion...</p>;
+  }
+
+  if (!health.connected) {
+    return (
+      <div className="flex flex-col gap-1 rounded-lg bg-[var(--color-surface-muted)] p-3">
+        <p className="text-xs font-semibold text-[var(--color-text)]">⚪ Local upload companion not connected</p>
+        <p className="text-[11px] text-[var(--color-text-muted)]">
+          Routine browser-based upload needs the companion service running on this Mac. If you&apos;ve already run
+          <code className="mx-1 rounded bg-white px-1">video-pipeline/companion/install.sh</code>
+          once, make sure it&apos;s running (<code className="mx-1 rounded bg-white px-1">./status.sh</code> or{" "}
+          <code className="mx-1 rounded bg-white px-1">./restart.sh</code> in that folder) and reload this page.
+          Otherwise, use the Advanced option below to paste pipeline log files manually -- that path always works.
+        </p>
+      </div>
+    );
+  }
+
+  if (!health.driveConnected) {
+    return (
+      <div className="flex flex-col gap-1 rounded-lg bg-brand-red/10 p-3">
+        <p className="text-xs font-semibold text-brand-red">⚠ Companion connected, but the Expansion drive isn&apos;t.</p>
+        <p className="text-[11px] text-[var(--color-text-muted)]">Connect the external drive, then reload this page.</p>
+      </div>
+    );
+  }
+
+  const active = job && COMPANION_ACTIVE_STAGES.has(job.stage) && !attached;
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-[var(--color-surface-muted)] p-3">
+      <p className="text-xs font-semibold text-brand-green">🟢 Local upload companion connected</p>
+      {!active && !attached && (
+        <>
+          <div
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={onDrop}
+            className={`flex flex-col items-center gap-2 rounded-lg border-2 border-dashed p-4 text-center text-xs ${dragOver ? "border-brand-blue bg-brand-blue/5" : "border-[var(--color-border)]"}`}
+          >
+            <p className="text-[var(--color-text-muted)]">Drag a video file here, or choose one from your Mac or the Expansion drive</p>
+            <input type="file" accept="video/*" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
+            {file && <p className="font-semibold text-[var(--color-text)]">{file.name} ({formatBytes(file.size)})</p>}
+          </div>
+          <button onClick={startUpload} disabled={!file || starting} className="hm-btn-primary self-start text-xs">
+            {starting ? "Starting..." : "Start upload & processing"}
+          </button>
+        </>
+      )}
+      {job && (
+        <div className={`rounded-lg px-3 py-2 text-xs ${job.stage === "failed" ? "bg-brand-red/10 text-brand-red" : attached ? "bg-brand-green-light text-brand-green" : "bg-white text-[var(--color-text-muted)]"}`}>
+          <p className="font-semibold">
+            {attaching ? "Attaching to lecture..." : attached ? "✓ Ready for faculty review" : STAGE_LABELS[job.stage] || job.stage}
+          </p>
+          {job.original_filename && <p>{job.original_filename} ({formatBytes(job.file_size_bytes)})</p>}
+          {!attached && <p>{job.detail}</p>}
+          {job.stage === "generating_qualities" || job.stage === "encoding" ? (
+            <p>Quality {job.renditions_done}/{job.renditions_total} complete -- {formatSeconds(job.elapsed_seconds || 0)} elapsed</p>
+          ) : null}
+          {job.stage === "uploading" || job.stage === "verifying_upload" ? (
+            <p>{job.upload_files_done}/{job.upload_files_total} files uploaded</p>
+          ) : null}
+          {job.stage === "failed" && (
+            <div className="mt-1 flex gap-2">
+              <button onClick={retry} className="hm-btn-outline text-[11px]">Retry</button>
+            </div>
+          )}
+          {active && job.stage !== "ready_to_attach" && (
+            <button onClick={cancel} className="mt-1 text-[11px] text-[var(--color-text-muted)] underline">Cancel</button>
+          )}
+        </div>
+      )}
+      {error && <p className="text-xs text-brand-red">{error}</p>}
+    </div>
+  );
+}
 
 function DirectVideoUpload({ lecture, onSaved }) {
   const [file, setFile] = useState(null);
@@ -357,7 +550,7 @@ function VideoSection({ lecture, onSaved }) {
             <span>Duration: {lecture.video_duration_seconds ? `${Math.round(lecture.video_duration_seconds / 60)} min` : "—"}</span>
             <span>Renditions: {(lecture.video_available_renditions || []).join(", ") || "—"}</span>
           </div>
-          <DirectVideoUpload lecture={lecture} onSaved={onSaved} />
+          <CompanionVideoUpload lecture={lecture} onSaved={onSaved} />
         </>
       )}
       {error && <p className="text-xs text-brand-red">{error}</p>}
@@ -366,9 +559,24 @@ function VideoSection({ lecture, onSaved }) {
       {videoProvider === "r2_hls" && (
         <div>
           <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="text-[11px] text-[var(--color-text-muted)] hover:text-brand-blue">
-            {showAdvanced ? "▾" : "▸"} Advanced: paste pipeline log files manually
+            {showAdvanced ? "▾" : "▸"} Advanced / recovery options
           </button>
-          {showAdvanced && <AdvancedPipelineImport lecture={lecture} onSaved={onSaved} />}
+          {showAdvanced && (
+            <div className="flex flex-col gap-3">
+              <div>
+                <p className="mb-1 text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  Direct upload against a locally-running admin + backend only (not production):
+                </p>
+                <DirectVideoUpload lecture={lecture} onSaved={onSaved} />
+              </div>
+              <div>
+                <p className="mb-1 text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  Paste pipeline log files manually (always works, any setup):
+                </p>
+                <AdvancedPipelineImport lecture={lecture} onSaved={onSaved} />
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Section>
