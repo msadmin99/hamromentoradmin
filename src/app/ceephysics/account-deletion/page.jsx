@@ -16,6 +16,7 @@ import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
 const TABS = [
   { key: "pending", label: "Pending" },
+  { key: "incomplete", label: "Incomplete" },
   { key: "completed", label: "Completed" },
   { key: "rejected", label: "Rejected" },
   { key: "", label: "All" },
@@ -25,6 +26,16 @@ const STATUS_BADGE = {
   completed: "bg-brand-red-light text-brand-red",
   rejected: "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]",
   pending: "bg-amber-100 text-amber-700",
+  // WEB-CP17C: 'incomplete' means a Cloudflare R2 deletion failed and
+  // the account's own data was deliberately NOT deleted yet (access is
+  // disabled, but it needs a Retry) -- a distinct, attention-grabbing
+  // color so it never reads as a quiet/neutral state. 'processing' is
+  // the brief in-flight state the same request passes through while
+  // this synchronous action runs; it should essentially never be seen
+  // at rest, but is styled the same as 'incomplete' in case a request
+  // is ever caught stuck there (e.g. the server crashed mid-request).
+  incomplete: "bg-orange-100 text-orange-700",
+  processing: "bg-orange-100 text-orange-700",
 };
 
 function CascadePreview({ preview }) {
@@ -107,6 +118,19 @@ function RequestRow({ request, onChanged }) {
     }
   }
 
+  async function retry() {
+    setBusy(true);
+    setError("");
+    try {
+      await ceephysicsApi.post(`/admin/account-deletion-requests/${request.id}/action/`, { action: "retry" });
+      onChanged();
+    } catch (err) {
+      setError(err.message || "Couldn't retry this deletion.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const confirmMatches = confirmText.trim() === request.username_or_email;
 
   return (
@@ -173,6 +197,29 @@ function RequestRow({ request, onChanged }) {
                   <button onClick={reject} disabled={busy} className="hm-btn-outline text-xs">Reject</button>
                 </div>
               </div>
+            </>
+          )}
+
+          {(request.status === "incomplete" || request.status === "processing") && (
+            <>
+              <p className="text-xs text-[var(--color-text)]">
+                Account access has already been disabled. The account&apos;s own data was deliberately{" "}
+                <strong>not</strong> deleted yet because storage cleanup failed -- nothing else can touch this
+                account until you retry.
+              </p>
+              {request.pending_storage_keys?.length > 0 && (
+                <div>
+                  <p className="text-xs font-semibold text-[var(--color-text)]">Files still pending deletion from Cloudflare R2:</p>
+                  <ul className="list-disc pl-4 text-xs text-[var(--color-text-muted)]">
+                    {request.pending_storage_keys.map((key) => <li key={key}>{key}</li>)}
+                  </ul>
+                </div>
+              )}
+              <CascadePreview preview={detail?.preview} />
+              {error && <p className="text-xs text-brand-red">{error}</p>}
+              <button onClick={retry} disabled={busy} className="hm-btn-primary text-xs disabled:opacity-40 self-start">
+                Retry storage cleanup
+              </button>
             </>
           )}
         </div>
