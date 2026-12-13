@@ -32,6 +32,7 @@ const NAV_ITEMS = [
   { href: "/ceephysics/students", label: "Students", icon: "🧑‍🎓" },
   { href: "/ceephysics/trials", label: "Trial Review & Settings", icon: "⏳" },
   { href: "/ceephysics/devices", label: "Devices", icon: "🔐" },
+  { href: "/ceephysics/account-deletion", label: "Account Deletion", icon: "🗑️" },
   { href: "/ceephysics/website-content", label: "Website Content", icon: "🌐" },
   { href: "/ceephysics/settings", label: "Faculty & Support Info", icon: "⚙️" },
 ];
