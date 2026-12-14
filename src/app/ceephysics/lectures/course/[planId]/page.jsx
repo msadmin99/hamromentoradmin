@@ -39,13 +39,19 @@ function CoursePlanContent() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-56px)] flex-col">
-      <div className="flex items-center gap-3 border-b border-[var(--color-border)] bg-white px-4 py-3">
+    // WEB-CP19K: no fixed-height/overflow wrapper here -- CeePhysicsShell's
+    // <main> is the one real scroll container for the whole app; a second
+    // nested h-[calc(...)]/overflow-y-auto region here was the actual cause
+    // of the page refusing to scroll (see WEB-CP19I/J postmortem), not a
+    // fix for it. `sticky` keeps this header pinned while <main> scrolls
+    // past it, without creating a competing scroll region.
+    <div>
+      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-[var(--color-border)] bg-white px-4 py-3">
         <Link href="/ceephysics/lectures" className="text-sm text-brand-blue">← Courses</Link>
         <h1 className="text-lg font-bold text-[var(--color-text)]">{plan.name}</h1>
         <span className="text-xs text-[var(--color-text-muted)]">{(plan.scope_lectures || []).length} lecture(s) in this package</span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--color-surface-muted)]">
+      <div className="bg-[var(--color-surface-muted)]">
         <AcademicTree
           courseId={courseId}
           readOnly

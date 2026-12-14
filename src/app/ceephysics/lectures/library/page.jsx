@@ -25,15 +25,16 @@ function LibraryContent() {
   }, []);
 
   return (
-    <div className="flex h-[calc(100vh-56px)] flex-col">
-      <div className="flex items-center gap-3 border-b border-[var(--color-border)] bg-white px-4 py-3">
+    // WEB-CP19K: single-scroll-container rewrite, see course/[planId] page.
+    <div>
+      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-[var(--color-border)] bg-white px-4 py-3">
         <Link href="/ceephysics/lectures" className="text-sm text-brand-blue">← Courses</Link>
         <h1 className="text-lg font-bold text-[var(--color-text)]">Shared Lecture Library</h1>
         <select value={courseId || ""} onChange={(e) => setCourseId(Number(e.target.value))} className="hm-input w-auto text-xs">
           {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--color-surface-muted)]">
+      <div className="bg-[var(--color-surface-muted)]">
         {courseId && (
           <AcademicTree
             courseId={courseId}

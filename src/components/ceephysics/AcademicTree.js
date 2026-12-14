@@ -400,17 +400,13 @@ export default function AcademicTree({ courseId, renderChapterBody, initialJumpT
   }
 
   return (
-    // WEB-CP19I: this tree sits inside an ancestor page panel that is
-    // already the real `min-h-0 flex-1 overflow-y-auto` scroll region
-    // (course/library/curriculum pages) -- but this root was `h-full`
-    // with no `min-h-0` of its own, and the subjects list below had
-    // `overflow-y-auto` with no height/flex-basis to actually constrain
-    // against. A flex item's automatic min-height defaults to its
-    // content size unless something gives it an explicit basis, so the
-    // whole tree just grew to fit every expanded chapter instead of
-    // scrolling -- the search bar stays fixed up top, only the subjects
-    // list below it becomes the actual scrollable region now.
-    <div className="flex h-full min-h-0 flex-col gap-3 p-4">
+    // WEB-CP19K: no height/overflow here at all, by design -- this tree
+    // renders inside the page's normal flow now, and CeePhysicsShell's
+    // <main> is the one and only scroll container for the whole app
+    // (see WEB-CP19I/J postmortem: nesting a second fixed-height
+    // overflow-y-auto region here on top of that one was the actual
+    // bug, not a fix for it).
+    <div className="flex flex-col gap-3 p-4">
       <div className="relative flex flex-wrap items-center gap-2">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search curriculum..." className="hm-input max-w-xs text-xs" />
         <select value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)} className="hm-input w-auto text-xs">
@@ -451,7 +447,7 @@ export default function AcademicTree({ courseId, renderChapterBody, initialJumpT
       )}
       {!loading && !error && subjects.length === 0 && <p className="text-xs text-[var(--color-text-muted)]">No subjects yet.</p>}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+      <div className="flex flex-col gap-3">
         {subjects.map((subject) => (
           <SubjectBlock
             key={subject.id}

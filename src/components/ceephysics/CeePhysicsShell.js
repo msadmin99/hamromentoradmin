@@ -121,7 +121,7 @@ export default function CeePhysicsShell({ children }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-white px-4 py-3 sm:px-6">
           <button
             type="button"
@@ -133,7 +133,14 @@ export default function CeePhysicsShell({ children }) {
           </button>
           <span className="text-sm text-[var(--color-text-muted)]">{user?.username}</span>
         </header>
-        <main className="flex-1 overflow-y-auto bg-[var(--color-surface-muted)]">{children}</main>
+        {/* WEB-CP19K: the one and only scroll container for every /ceephysics
+            page -- min-h-0 here is the defensive belt-and-suspenders half of
+            that contract: it stops this column's own height from ever being
+            pulled taller than the viewport by a page's content (which is
+            exactly what let /ceephysics/lectures/course/[planId] etc. render
+            as a static, unscrollable page), so flex-1+overflow-y-auto below
+            always has a real, bounded box to scroll within. */}
+        <main className="min-h-0 flex-1 overflow-y-auto bg-[var(--color-surface-muted)]">{children}</main>
       </div>
     </div>
   );
