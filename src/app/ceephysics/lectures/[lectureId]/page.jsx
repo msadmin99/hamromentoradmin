@@ -9,7 +9,7 @@ import EditableName from "@/components/EditableName";
 import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 import {
   cancelCompanionJob, checkCompanionHealth, formatBytes, formatSeconds,
-  pollCompanionJob, retryCompanionJob, STAGE_LABELS, submitCompanionJob,
+  pollCompanionJob, recoverCompanionJob, retryCompanionJob, STAGE_LABELS, submitCompanionJob,
 } from "@/lib/videoCompanionClient";
 
 // Integrated Lecture Builder (AAM-04, 2026-12-08): one page for
@@ -185,8 +185,25 @@ function CompanionVideoUpload({ lecture, onSaved }) {
 
   useEffect(() => {
     let cancelled = false;
-    checkCompanionHealth().then((result) => {
-      if (!cancelled) setHealth({ checked: true, ...result });
+    checkCompanionHealth().then(async (result) => {
+      if (cancelled) return;
+      setHealth({ checked: true, ...result });
+      if (!result.connected) return;
+      // WEB-CP19G: recover a job already running/finished/failed for
+      // this lecture -- job_id/job_token never survived a page
+      // refresh before this, so a genuinely active upload looked
+      // identical to "nothing happening" here, with no progress or
+      // cancel control, while the companion kept enforcing its
+      // one-job-per-lecture lock underneath.
+      const recovered = await recoverCompanionJob(lecture.id);
+      if (cancelled || !recovered) return;
+      setJobMeta({ job_id: recovered.job_id, job_token: recovered.job_token });
+      setJob(recovered);
+      if (recovered.stage === "ready_to_attach") {
+        await attachToLecture(recovered);
+      } else if (COMPANION_ACTIVE_STAGES.has(recovered.stage)) {
+        schedulePoll(recovered.job_id, recovered.job_token);
+      }
     });
     return () => {
       cancelled = true;

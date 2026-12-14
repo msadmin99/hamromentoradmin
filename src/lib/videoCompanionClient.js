@@ -36,6 +36,18 @@ export async function submitCompanionJob(lectureId, grantToken, file) {
   return data; // { job_id, job_token }
 }
 
+export async function recoverCompanionJob(lectureId) {
+  // WEB-CP19G: on every mount, ask the companion whether it already
+  // knows about a job for this lecture -- the only way to show real
+  // progress/cancel controls (or a finished-but-unattached job) after
+  // a page refresh, since job_id/job_token never lived anywhere but
+  // React state before this.
+  const resp = await fetch(`${COMPANION_BASE}/jobs/by-lecture/${lectureId}`);
+  if (!resp.ok) return null;
+  const data = await resp.json().catch(() => ({ job: null }));
+  return data.job || null;
+}
+
 export async function pollCompanionJob(jobId, jobToken) {
   const resp = await fetch(`${COMPANION_BASE}/jobs/${jobId}?token=${encodeURIComponent(jobToken)}`);
   const data = await resp.json().catch(() => ({}));
