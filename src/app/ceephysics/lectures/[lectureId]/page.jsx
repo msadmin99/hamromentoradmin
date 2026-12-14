@@ -682,6 +682,7 @@ function NewQuestionForm({ lecture, onCreated }) {
   const [open, setOpen] = useState(false);
   const [qbankChapters, setQbankChapters] = useState([]);
   const [qbankChapterId, setQbankChapterId] = useState("");
+  const [chaptersError, setChaptersError] = useState("");
   const [text, setText] = useState("");
   const [options, setOptions] = useState(["", "", "", ""]);
   const [correctIndex, setCorrectIndex] = useState(0);
@@ -690,7 +691,21 @@ function NewQuestionForm({ lecture, onCreated }) {
 
   useEffect(() => {
     if (open && qbankChapters.length === 0) {
-      ceephysicsApi.get("/admin/qbank/chapters/").then(setQbankChapters);
+      ceephysicsApi.get("/admin/qbank/chapters/")
+        .then((chapters) => {
+          setQbankChapters(chapters);
+          // Preselect the QBank chapter matching this lecture's own
+          // chapter by name -- same exact-name match reconcile_curriculum
+          // already uses, so this never guesses at a mapping that
+          // command wouldn't also make. Manual override stays available;
+          // this only sets the starting value.
+          const target = (lecture.chapter_name || "").trim().toLowerCase();
+          const match = target && chapters.find((c) => c.name.trim().toLowerCase() === target);
+          if (match) setQbankChapterId(String(match.id));
+        })
+        .catch((err) => {
+          setChaptersError(err.message || "Couldn't load QBank chapters -- try reopening this form.");
+        });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -733,6 +748,10 @@ function NewQuestionForm({ lecture, onCreated }) {
           <option value="">— Select —</option>
           {qbankChapters.map((c) => <option key={c.id} value={c.id}>{c.subject_name} / {c.name}</option>)}
         </select>
+        {chaptersError && <p className="text-[11px] text-brand-red">{chaptersError}</p>}
+        {!chaptersError && qbankChapters.length === 0 && (
+          <p className="text-[11px] text-[var(--color-text-muted)]">Loading QBank chapters...</p>
+        )}
       </label>
       <textarea required value={text} onChange={(e) => setText(e.target.value)} placeholder="Question stem" rows={2} className="hm-input text-xs" />
       {options.map((o, i) => (
