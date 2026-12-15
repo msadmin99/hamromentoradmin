@@ -19,6 +19,9 @@ const SECTIONS = [
   { href: "/ceephysics/qbank/review-queue", label: "Academic Review" },
   { href: "/ceephysics/qbank/bulk-import", label: "Bulk Import" },
   { href: "/ceephysics/qbank/import-history", label: "Import History" },
+  // QB-008 (CP-QB02, owner-approved addition to this nav bar): the one
+  // admin-editable home for depth/scoring configuration.
+  { href: "/ceephysics/qbank/academic-settings", label: "Academic Settings" },
 ];
 
 export default function QbankNav() {

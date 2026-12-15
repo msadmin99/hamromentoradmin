@@ -143,16 +143,23 @@ export function makeBlock(type, question) {
 }
 
 // Minimal allow-list sanitizer for admin-authored SVG preview --
-// strips script/event-handler/foreignObject vectors before ever
-// injecting into the DOM, even though only staff author this today.
-// Not a substitute for server-side sanitization before any future
-// student-facing publish path -- that's the Explanation Builder's own
-// later "publish" step to add, not this preview.
+// strips script/event-handler/foreignObject/anchor-navigation vectors
+// before ever injecting into the DOM, even though only staff author
+// this today. Not a substitute for server-side sanitization before any
+// future student-facing publish path -- that's the Explanation
+// Builder's own later "publish" step to add, not this preview.
+//
+// CP-QB05: an <a href="javascript:...">-wrapped shape executes its
+// script on tap, confirmed on a real device -- a WebView's navigation
+// guard doesn't catch an in-page javascript: anchor click (no frame
+// navigation actually happens). SVG diagrams never need a clickable
+// link, so every <a> tag is stripped outright.
 export function sanitizeSvg(raw) {
   if (!raw) return "";
   return raw
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/\son\w+="[^"]*"/gi, "")
     .replace(/\son\w+='[^']*'/gi, "")
-    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "");
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/<\/?a(?:\s[^>]*)?>/gi, "");
 }

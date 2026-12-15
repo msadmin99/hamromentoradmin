@@ -230,7 +230,8 @@ function LatexEditor({ block, onChange }) {
         onChange={(e) => onChange(setContentField(block, "latex", e.target.value))}
         placeholder="LaTeX source, e.g. v = u + a t -- or use the symbol buttons above"
       />
-      <LatexPreview value={block.content.latex} />
+      {/* QB-051/104: same inline-vs-display rule as the read-only preview. */}
+      <LatexPreview value={block.content.latex} displayMode={block.type !== "inline_equation"} />
     </div>
   );
 }

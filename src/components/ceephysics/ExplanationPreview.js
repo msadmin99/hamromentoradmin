@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import LatexPreview from "@/components/LatexPreview";
 import { buildGraphSvg } from "@/lib/graphPlot";
 import { BLOCK_KIND_BY_TYPE, DEPTH_MODES, sanitizeSvg } from "@/lib/contentBlocks";
+import { academicColors } from "@/lib/academicColors";
 
 // One reusable, read-only explanation renderer (Additional
 // Screenshot-Based Corrections + persistent-preview sections,
@@ -23,12 +24,29 @@ export function ExplanationBlockPreview({ block }) {
   switch (kind) {
     case "list":
       return (
-        <ul className="list-disc space-y-0.5 pl-5">
+        <ul className="list-disc space-y-0.5 pl-5" style={{ color: academicColors.text }}>
           {(c.items || []).map((it, i) => <li key={i} dangerouslySetInnerHTML={{ __html: it }} />)}
         </ul>
       );
-    case "latex":
-      return <LatexPreview value={c.latex} />;
+    case "latex": {
+      // QB-051/104: matches the Android renderer's own rule exactly --
+      // only inline_equation is inline, every other latex-kind type is
+      // display math. See ContentBlockRenderer.tsx's latexHtml().
+      const preview = <LatexPreview value={c.latex} displayMode={block.type !== "inline_equation"} />;
+      // QB-083-090 §8 (CP-QB03A): real parity gap found and fixed here --
+      // this preview previously gave final_result no special treatment
+      // at all, while ContentBlockRenderer.tsx's finalResultWrap gives it
+      // a quiet green-tinted highlight box on Android. Same treatment now.
+      if (block.type !== "final_result") return preview;
+      return (
+        <div
+          className="rounded-lg border-l-[3px] px-2.5 py-1.5"
+          style={{ backgroundColor: academicColors.correctTint, borderLeftColor: academicColors.correct }}
+        >
+          {preview}
+        </div>
+      );
+    }
     case "svg":
       return c.svg ? (
         <div
@@ -44,21 +62,30 @@ export function ExplanationBlockPreview({ block }) {
       return <p className="italic text-[var(--color-text-muted)]">[graph: {c.equation || "no equation set"}]</p>;
     }
     case "table":
+      // QB-083-090 §8: border color matches ContentBlockRenderer.tsx's
+      // tableHtml() cellStyle exactly (academicColors.border), instead
+      // of this app's own unrelated --color-border token.
       return (
-        <table className="w-full border-collapse text-xs">
-          <thead><tr>{(c.headers || []).map((h, i) => <th key={i} className="border border-[var(--color-border)] p-1 text-left">{h}</th>)}</tr></thead>
+        <table className="w-full border-collapse text-xs" style={{ color: academicColors.text }}>
+          <thead><tr>{(c.headers || []).map((h, i) => <th key={i} className="p-1 text-left" style={{ border: `1px solid ${academicColors.border}` }}>{h}</th>)}</tr></thead>
           <tbody>
             {(c.rows || []).map((row, ri) => (
-              <tr key={ri}>{row.map((cell, ci) => <td key={ci} className="border border-[var(--color-border)] p-1">{cell}</td>)}</tr>
+              <tr key={ri}>{row.map((cell, ci) => <td key={ci} className="p-1" style={{ border: `1px solid ${academicColors.border}` }}>{cell}</td>)}</tr>
             ))}
           </tbody>
         </table>
       );
     case "option_analysis":
+      // QB-083-090 §8: the real renderer's correct-option color is
+      // academicColors.correct, not this app's own brand-green token --
+      // same fix as the latex/final_result case above.
       return (
         <div className="flex flex-col gap-1">
           {(c.options || []).map((o, i) => (
-            <p key={i} className="text-sm"><span className={o.is_correct ? "font-semibold text-brand-green" : ""}>{o.option_text}</span>{o.text ? ` — ${o.text}` : ""}</p>
+            <p key={i} className="text-sm" style={{ color: academicColors.text }}>
+              <span style={o.is_correct ? { fontWeight: 600, color: academicColors.correct } : undefined}>{o.option_text}</span>
+              {o.text ? ` — ${o.text}` : ""}
+            </p>
           ))}
         </div>
       );
@@ -73,7 +100,7 @@ export function ExplanationBlockPreview({ block }) {
       }
       return <p className="italic text-[var(--color-text-muted)]">[{block.type}: {block.caption || "not yet authored"}]</p>;
     default:
-      return <p dangerouslySetInnerHTML={{ __html: c.text || "" }} />;
+      return <p style={{ color: academicColors.text }} dangerouslySetInnerHTML={{ __html: c.text || "" }} />;
   }
 }
 
@@ -107,6 +134,12 @@ export default function ExplanationPreview({ blocks, title = "Student preview", 
       </div>
       <div
         className={`hm-card flex flex-col gap-3 overflow-x-auto overflow-y-auto p-4 ${fullscreen ? "flex-1" : "max-h-[70vh]"} ${dark ? "bg-slate-900 text-slate-100" : ""}`}
+        // QB-083-090 §8: the light-mode card background/border now
+        // matches the approved academic palette exactly, not this app's
+        // own --color-surface/--color-border tokens -- skipped entirely
+        // in dark mode, which is this component's own separate existing
+        // feature and stays exactly as it was.
+        style={dark ? undefined : { backgroundColor: academicColors.cardBackground, borderColor: academicColors.border }}
       >
         {visibleBlocks.length === 0 ? (
           <p className={`text-sm ${dark ? "text-slate-400" : "text-[var(--color-text-muted)]"}`}>Nothing to show in this mode.</p>
