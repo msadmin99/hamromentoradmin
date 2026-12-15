@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ceephysicsApi, ceephysicsUploadFields, ceephysicsDownload } from "@/lib/ceephysicsApi";
 import DuplicateComparisonDialog from "@/components/ceephysics/DuplicateComparisonDialog";
 import { ExplanationBlockPreview } from "@/components/ceephysics/ExplanationPreview";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 
 function rowAsInlineQuestion(row) {
   const correctIndex = Number(row.raw.correct_option) - 1;
@@ -309,7 +310,7 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                     checked={selected.has(row.row_number)} onChange={() => toggleRow(row.row_number)} />
                   <div>
                     <p className="text-xs font-semibold text-[var(--color-text-muted)]">Row {row.row_number}</p>
-                    <p className="text-sm text-[var(--color-text)]">{row.raw.question_text}</p>
+                    <MixedMathText html={row.raw.question_text} className="text-sm text-[var(--color-text)]" />
                   </div>
                 </label>
                 <div className="flex items-center gap-2">
@@ -334,12 +335,13 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                 <div className="mt-2 rounded-lg border border-[var(--color-border)] p-3">
                   <div className="flex flex-col gap-1">
                     {[1, 2, 3, 4].map((n) => (
-                      <p key={n} className={`text-xs ${String(row.raw.correct_option) === String(n) ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
-                        {String(row.raw.correct_option) === String(n) ? "✓ " : "— "}{row.raw[`option_${n}`]}
+                      <p key={n} className={`flex items-start gap-1 text-xs ${String(row.raw.correct_option) === String(n) ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
+                        <span>{String(row.raw.correct_option) === String(n) ? "✓" : "—"}</span>
+                        <MixedMathText html={row.raw[`option_${n}`]} />
                       </p>
                     ))}
                   </div>
-                  {row.raw.explanation && <p className="mt-2 text-xs text-[var(--color-text)]">{row.raw.explanation}</p>}
+                  {row.raw.explanation && <MixedMathText html={row.raw.explanation} className="mt-2 block text-xs text-[var(--color-text)]" />}
                   {row.raw.explanation_blocks?.length > 0 && (
                     <div className="mt-2 flex flex-col gap-2">
                       {row.raw.explanation_blocks.map((block) => <ExplanationBlockPreview key={block.id} block={block} />)}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 import { ExplanationBlockPreview } from "@/components/ceephysics/ExplanationPreview";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 
 // Side-by-side duplicate comparison (item 14, Professional QBank
 // UI/UX Redesign, 2026-12-09): previously a possible-duplicate was
@@ -29,18 +30,19 @@ function QuestionColumn({ question }) {
           </Link>
         )}
       </div>
-      <p className="text-sm font-medium text-[var(--color-text)]">{question.text}</p>
+      <MixedMathText html={question.text} className="block text-sm font-medium text-[var(--color-text)]" />
       <div className="flex flex-col gap-1">
         {question.options.map((o) => (
-          <p key={o.id} className={`text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
-            {o.is_correct ? "✓ " : "— "}{o.text}
+          <p key={o.id} className={`flex items-start gap-1 text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
+            <span>{o.is_correct ? "✓" : "—"}</span>
+            <MixedMathText html={o.text} />
           </p>
         ))}
       </div>
       <div className="flex flex-col gap-2 rounded-lg border border-[var(--color-border)] p-2">
         {(question.explanation_blocks || []).length === 0 ? (
           question.explanation ? (
-            <p className="text-xs text-[var(--color-text)]">{question.explanation}</p>
+            <MixedMathText html={question.explanation} className="block text-xs text-[var(--color-text)]" />
           ) : (
             <p className="text-xs italic text-[var(--color-text-muted)]">No explanation authored yet.</p>
           )
