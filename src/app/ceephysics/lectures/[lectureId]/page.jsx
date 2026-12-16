@@ -12,6 +12,7 @@ import {
   cancelCompanionJob, checkCompanionHealth, formatBytes, formatSeconds,
   pollCompanionJob, recoverCompanionJob, retryCompanionJob, STAGE_LABELS, submitCompanionJob,
 } from "@/lib/videoCompanionClient";
+import { extractYoutubeVideoId } from "@/lib/youtubeVideoId";
 
 // Integrated Lecture Builder (AAM-04, 2026-12-08): one page for
 // everything about one lecture (basic info/video/PDF notes/MCQs/course
@@ -525,10 +526,12 @@ function VideoSection({ lecture, onSaved }) {
     setSaving(true);
     setError("");
     try {
+      const cleanYoutubeId = extractYoutubeVideoId(youtubeVideoId);
       const updated = await ceephysicsApi.patch(`/admin/lectures/${lecture.id}/`, {
         video_provider: videoProvider,
-        youtube_video_id: videoProvider === "youtube" ? youtubeVideoId : "",
+        youtube_video_id: videoProvider === "youtube" ? cleanYoutubeId : "",
       });
+      if (videoProvider === "youtube") setYoutubeVideoId(cleanYoutubeId);
       if (updated.youtube_check) setYoutubeCheck(updated.youtube_check);
       await onSaved();
     } catch (err) {

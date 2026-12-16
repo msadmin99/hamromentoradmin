@@ -7,6 +7,7 @@ import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsSta
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
+import { extractYoutubeVideoId } from "@/lib/youtubeVideoId";
 
 // QAD Management, design correction v2.0 (AAM-08, 2026-12-08):
 // reorganized from "one flat list of every set" into chapter-grouped
@@ -148,7 +149,7 @@ function NewSetForm({ chapterId, onCreated }) {
     setSubmitting(true);
     setError("");
     try {
-      await ceephysicsApi.post("/admin/qad/sets/", { chapter: chapterId, title, youtube_video_id: youtubeId, is_active: true });
+      await ceephysicsApi.post("/admin/qad/sets/", { chapter: chapterId, title, youtube_video_id: extractYoutubeVideoId(youtubeId), is_active: true });
       setTitle("");
       setYoutubeId("");
       await onCreated();
@@ -162,7 +163,7 @@ function NewSetForm({ chapterId, onCreated }) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border)] px-3 py-2">
       <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New set title" className="hm-input flex-1 py-1 text-xs" />
-      <input required value={youtubeId} onChange={(e) => setYoutubeId(e.target.value)} placeholder="YouTube video ID" className="hm-input w-40 py-1 text-xs" />
+      <input required value={youtubeId} onChange={(e) => setYoutubeId(e.target.value)} placeholder="YouTube video ID or URL" className="hm-input w-40 py-1 text-xs" />
       <button type="submit" disabled={submitting} className="hm-btn-primary flex-none text-xs">+ New QAD set</button>
       {error && <p className="w-full text-xs text-brand-red">{error}</p>}
     </form>
