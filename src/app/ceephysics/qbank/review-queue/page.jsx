@@ -8,6 +8,7 @@ import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import ExplanationBuilder from "@/components/ceephysics/ExplanationBuilder";
 import ExplanationPreview from "@/components/ceephysics/ExplanationPreview";
 import QbankNav from "@/components/ceephysics/QbankNav";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
 // Academic Review Queue (QB-05, 2026-12-09; review-first redesign,
@@ -200,11 +201,12 @@ function ReviewQueueContent() {
               explicit complaint was that this used to repeat (once here,
               again at the top of the embedded Explanation Builder). */}
           <div className="hm-card flex flex-col gap-2 p-4">
-            <p className="text-sm font-medium text-[var(--color-text)]">{current.text}</p>
+            <MixedMathText html={current.text} className="text-sm font-medium text-[var(--color-text)]" />
             <div className="flex flex-col gap-1">
               {current.options.map((o) => (
-                <p key={o.id} className={`text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
-                  {o.is_correct ? "✓ " : "— "}{o.text}
+                <p key={o.id} className={`flex items-start gap-1 text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
+                  <span>{o.is_correct ? "✓" : "—"}</span>
+                  <MixedMathText html={o.text} />
                 </p>
               ))}
             </div>

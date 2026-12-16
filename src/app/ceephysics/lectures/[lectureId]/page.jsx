@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import EditableName from "@/components/EditableName";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 import {
   cancelCompanionJob, checkCompanionHealth, formatBytes, formatSeconds,
@@ -866,7 +867,10 @@ function QuestionsSection({ lecture, onChanged }) {
       </div>
       {assigned.map((m, i) => (
         <div key={m.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--color-surface-muted)] px-2 py-1.5">
-          <span className="text-xs text-[var(--color-text)]">#{m.question_id} — {m.question_text}</span>
+          <span className="flex min-w-0 items-start gap-1 text-xs text-[var(--color-text)]">
+            <span className="flex-none">#{m.question_id} —</span>
+            <MixedMathText html={m.question_text} />
+          </span>
           <span className="flex items-center gap-2">
             <Link href={`/ceephysics/explanation/${m.question_id}`} className="text-xs font-semibold text-brand-blue">Explanation →</Link>
             <button onClick={() => reorder(m.id, -1)} disabled={i === 0} className={`px-1 text-xs ${i === 0 ? "opacity-25" : "text-[var(--color-text-muted)] hover:text-brand-blue"}`}>▲</button>

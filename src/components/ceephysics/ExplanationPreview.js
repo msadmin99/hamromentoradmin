@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import LatexPreview from "@/components/LatexPreview";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 import { buildGraphSvg } from "@/lib/graphPlot";
 import { BLOCK_KIND_BY_TYPE, DEPTH_MODES, sanitizeSvg } from "@/lib/contentBlocks";
 import { academicColors } from "@/lib/academicColors";
@@ -25,7 +26,7 @@ export function ExplanationBlockPreview({ block }) {
     case "list":
       return (
         <ul className="list-disc space-y-0.5 pl-5" style={{ color: academicColors.text }}>
-          {(c.items || []).map((it, i) => <li key={i} dangerouslySetInnerHTML={{ __html: it }} />)}
+          {(c.items || []).map((it, i) => <MixedMathText key={i} as="li" html={it} />)}
         </ul>
       );
     case "latex": {
@@ -82,9 +83,9 @@ export function ExplanationBlockPreview({ block }) {
       return (
         <div className="flex flex-col gap-1">
           {(c.options || []).map((o, i) => (
-            <p key={i} className="text-sm" style={{ color: academicColors.text }}>
-              <span style={o.is_correct ? { fontWeight: 600, color: academicColors.correct } : undefined}>{o.option_text}</span>
-              {o.text ? ` — ${o.text}` : ""}
+            <p key={i} className="flex flex-wrap items-start gap-1 text-sm" style={{ color: academicColors.text }}>
+              <MixedMathText html={o.option_text} style={o.is_correct ? { fontWeight: 600, color: academicColors.correct } : undefined} />
+              {o.text ? <MixedMathText html={`— ${o.text}`} /> : null}
             </p>
           ))}
         </div>
@@ -100,7 +101,7 @@ export function ExplanationBlockPreview({ block }) {
       }
       return <p className="italic text-[var(--color-text-muted)]">[{block.type}: {block.caption || "not yet authored"}]</p>;
     default:
-      return <p style={{ color: academicColors.text }} dangerouslySetInnerHTML={{ __html: c.text || "" }} />;
+      return <MixedMathText as="p" style={{ color: academicColors.text }} html={c.text || ""} />;
   }
 }
 

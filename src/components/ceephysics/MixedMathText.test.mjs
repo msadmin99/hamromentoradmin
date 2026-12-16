@@ -73,6 +73,18 @@ test("empty/null input renders nothing (no crash)", () => {
   assert.equal(mount(null).innerHTML, "");
 });
 
+test("the `as` prop renders a different host element (e.g. li/p) while still katexifying", () => {
+  const container = win.document.createElement("ul");
+  win.document.body.appendChild(container);
+  const root = createRoot(container);
+  act(() => {
+    root.render(React.createElement(MixedMathText, { html: "$x^2$", as: "li" }));
+  });
+  const li = container.querySelector("li");
+  assert.ok(li, "should render an <li>, not the default <span>");
+  assert.equal(li.querySelectorAll(".katex").length, 1);
+});
+
 test("an unrelated sibling re-render does not revert already-rendered math back to raw source", () => {
   // CP-QB08A follow-up: dangerouslySetInnerHTML is reapplied by React on
   // every commit that touches this fiber, not only when `html` itself

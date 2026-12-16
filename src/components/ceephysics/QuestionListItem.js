@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 import QuestionLecturesDialog from "@/components/ceephysics/QuestionLecturesDialog";
 import QuestionQadSetsDialog from "@/components/ceephysics/QuestionQadSetsDialog";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 
 // Single shared question-row renderer (Additional Screenshot-Based
 // Corrections, Section on "one reusable QuestionList-style component",
@@ -74,12 +75,13 @@ export default function QuestionListItem({
               {showChapter && question.subject_name && ` · ${question.subject_name} / ${question.chapter_name}`}
               {question.difficulty && ` · ${question.difficulty}`}
             </p>
-            <p className="text-sm text-[var(--color-text)]">{question.text}</p>
+            <MixedMathText html={question.text} className="text-sm text-[var(--color-text)]" />
             {showOptions && (
               <div className="mt-1 flex flex-col gap-0.5">
                 {question.options.map((o) => (
-                  <p key={o.id} className={`text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
-                    {o.is_correct ? "✓ " : "— "}{o.text}
+                  <p key={o.id} className={`flex items-start gap-1 text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
+                    <span>{o.is_correct ? "✓" : "—"}</span>
+                    <MixedMathText html={o.text} />
                   </p>
                 ))}
               </div>

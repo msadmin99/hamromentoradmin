@@ -9,6 +9,7 @@ import ExplanationBuilder from "@/components/ceephysics/ExplanationBuilder";
 import DuplicateComparisonDialog from "@/components/ceephysics/DuplicateComparisonDialog";
 import QuestionLecturesDialog from "@/components/ceephysics/QuestionLecturesDialog";
 import QuestionQadSetsDialog from "@/components/ceephysics/QuestionQadSetsDialog";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
 // Unified Question Editor (QB-03, 2026-12-09): consolidates what was
@@ -434,7 +435,7 @@ function UnifiedQuestionEditorContent() {
             {question.subject_name} / {question.chapter_name}
           </Link>
         </p>
-        <h1 className="text-sm font-bold text-[var(--color-text)]">{question.text}</h1>
+        <MixedMathText html={question.text} className="block text-sm font-bold text-[var(--color-text)]" />
       </div>
 
       <div className="flex gap-1 border-b border-[var(--color-border)]">

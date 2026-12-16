@@ -15,7 +15,7 @@ import renderMathInElement from "katex/contrib/auto-render";
 // auto-render extension over real DOM content, walking past plain text
 // and only touching $...$/$$...$$ segments -- this mirrors that
 // approach for the browser instead of a WebView.
-export default function MixedMathText({ html, className }) {
+export default function MixedMathText({ html, className, style, as: Tag = "span" }) {
   const ref = useRef(null);
 
   // CP-QB08A follow-up: deliberately no dependency array. React resets
@@ -50,5 +50,5 @@ export default function MixedMathText({ html, className }) {
 
   if (!html) return null;
 
-  return <span ref={ref} className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <Tag ref={ref} className={className} style={style} dangerouslySetInnerHTML={{ __html: html }} />;
 }

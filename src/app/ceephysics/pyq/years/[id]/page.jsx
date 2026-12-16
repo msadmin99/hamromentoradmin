@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
 function QuestionForm({ examYearId, onCreated }) {
@@ -71,7 +72,7 @@ function QuestionRow({ question, onChanged }) {
   return (
     <div className="hm-card p-4">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-[var(--color-text)]">{question.text}</p>
+        <MixedMathText html={question.text} className="text-sm font-medium text-[var(--color-text)]" />
         <div className="flex flex-none items-center gap-2">
           <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${question.is_active ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}>
             {question.is_active ? "Published" : "Draft"}
@@ -82,8 +83,9 @@ function QuestionRow({ question, onChanged }) {
       </div>
       <div className="mt-2 flex flex-col gap-1">
         {question.options.map((o) => (
-          <p key={o.id} className={`text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
-            {o.is_correct ? "✓ " : "— "}{o.text}
+          <p key={o.id} className={`flex items-start gap-1 text-xs ${o.is_correct ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>
+            <span>{o.is_correct ? "✓" : "—"}</span>
+            <MixedMathText html={o.text} />
           </p>
         ))}
       </div>

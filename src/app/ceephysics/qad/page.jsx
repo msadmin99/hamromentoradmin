@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
 // QAD Management, design correction v2.0 (AAM-08, 2026-12-08):
@@ -117,7 +118,10 @@ function SetCard({ set, onChanged }) {
           </Link>
           {detail.questions.map((q, i) => (
             <div key={q.id} className="flex items-center justify-between rounded-lg bg-[var(--color-surface-muted)] px-3 py-2 text-xs">
-              <span className="text-[var(--color-text)]">{i + 1}. {q.question_text}</span>
+              <span className="flex min-w-0 items-start gap-1 text-[var(--color-text)]">
+                <span className="flex-none">{i + 1}.</span>
+                <MixedMathText html={q.question_text} />
+              </span>
               <div className="flex items-center gap-2">
                 <Link href={`/ceephysics/explanation/${q.question_id}`} className="font-semibold text-brand-blue">Explanation →</Link>
                 <button onClick={() => move(i, -1)} className="text-[var(--color-text-muted)]">↑</button>
