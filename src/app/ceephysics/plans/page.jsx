@@ -126,10 +126,23 @@ function LecturePicker({ groups, selected, onChange }) {
   );
 }
 
+function DiscountPreview({ price, originalPrice }) {
+  const p = parseFloat(price);
+  const op = parseFloat(originalPrice);
+  if (!originalPrice || Number.isNaN(op) || Number.isNaN(p) || op <= p) return null;
+  const percent = Math.round(((op - p) / op) * 100);
+  return (
+    <p className="text-xs font-semibold text-brand-green">
+      Will show as Rs. {op} <span className="line-through opacity-60">struck through</span> → Rs. {p} ({percent}% off)
+    </p>
+  );
+}
+
 function PlanForm({ lectureGroups, onCreated }) {
   const [name, setName] = useState("");
   const [packageType, setPackageType] = useState("complete");
   const [price, setPrice] = useState("");
+  const [originalPrice, setOriginalPrice] = useState("");
   const [durationDays, setDurationDays] = useState("");
   const [scopeLectures, setScopeLectures] = useState([]);
   const [includesVideo, setIncludesVideo] = useState(true);
@@ -145,12 +158,13 @@ function PlanForm({ lectureGroups, onCreated }) {
         name,
         package_type: packageType,
         price: price === "" ? null : price,
+        original_price: originalPrice === "" ? null : originalPrice,
         duration_days: durationDays ? Number(durationDays) : null,
         is_active: true,
         scope_lectures: scopeLectures,
         includes_video_access: includesVideo,
       });
-      setName(""); setPrice(""); setDurationDays(""); setScopeLectures([]);
+      setName(""); setPrice(""); setOriginalPrice(""); setDurationDays(""); setScopeLectures([]);
       onCreated();
     } catch (err) {
       setError(err.message || "Couldn't create the package.");
@@ -177,6 +191,12 @@ function PlanForm({ lectureGroups, onCreated }) {
       </div>
 
       <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Price in NPR (leave blank until decided -- cannot be purchased without one)" className="hm-input" />
+      <input
+        type="number" step="0.01" value={originalPrice} onChange={(e) => setOriginalPrice(e.target.value)}
+        placeholder="Original price (optional -- shown struck through for a discount, must be higher than price)"
+        className="hm-input"
+      />
+      <DiscountPreview price={price} originalPrice={originalPrice} />
 
       {packageType === "grade_xii" ? (
         <p className="text-xs text-[var(--color-text-muted)]">
@@ -206,6 +226,7 @@ function PlanForm({ lectureGroups, onCreated }) {
 function PlanRow({ plan, lectureGroups, onChanged }) {
   const [editing, setEditing] = useState(false);
   const [price, setPrice] = useState(plan.price ?? "");
+  const [originalPrice, setOriginalPrice] = useState(plan.original_price ?? "");
   const [upgradePrice, setUpgradePrice] = useState(plan.upgrade_price ?? "");
   const [renewalPrice, setRenewalPrice] = useState(plan.renewal_price ?? "");
   const [durationDays, setDurationDays] = useState(plan.duration_days ?? "");
@@ -229,6 +250,7 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
     try {
       const updated = await ceephysicsApi.patch(`/admin/plans/${plan.id}/`, {
         price: price === "" ? null : price,
+        original_price: originalPrice === "" ? null : originalPrice,
         upgrade_price: upgradePrice === "" ? null : upgradePrice,
         renewal_price: renewalPrice === "" ? null : renewalPrice,
         ...(isGradeXii
@@ -264,7 +286,16 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
         <div>
           <p className="text-sm font-semibold text-[var(--color-text)]">{plan.name}</p>
           <p className="text-xs text-[var(--color-text-muted)]">
-            {typeLabel} · {plan.price === null ? "Price not set" : `Rs. ${plan.price}`} ·{" "}
+            {typeLabel} ·{" "}
+            {plan.price === null ? "Price not set" : (
+              plan.discount_percent != null ? (
+                <>
+                  <span className="line-through opacity-60">Rs. {plan.original_price}</span>{" "}
+                  <span className="font-semibold text-brand-green">Rs. {plan.price} ({plan.discount_percent}% off)</span>
+                </>
+              ) : `Rs. ${plan.price}`
+            )}{" "}
+            ·{" "}
             {isGradeXii
               ? (plan.fixed_expiry_at ? `Expires ${new Date(plan.fixed_expiry_at).toLocaleDateString()}` : "No expiry date set yet")
               : (plan.duration_days ? `${plan.duration_days} days` : "Lifetime")}
@@ -294,6 +325,12 @@ function PlanRow({ plan, lectureGroups, onChanged }) {
       {editing && (
         <div className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-3">
           <input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Price in NPR" className="hm-input" />
+          <input
+            type="number" step="0.01" value={originalPrice} onChange={(e) => setOriginalPrice(e.target.value)}
+            placeholder="Original price (optional -- shown struck through for a discount, must be higher than price)"
+            className="hm-input"
+          />
+          <DiscountPreview price={price} originalPrice={originalPrice} />
           <input
             type="number" step="0.01" value={upgradePrice} onChange={(e) => setUpgradePrice(e.target.value)}
             placeholder="Upgrade price (for a student who already holds a different active package; blank = upgrading not offered)"
