@@ -341,11 +341,19 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                       </p>
                     ))}
                   </div>
-                  {row.raw.explanation && <MixedMathText html={row.raw.explanation} className="mt-2 block text-xs text-[var(--color-text)]" />}
-                  {row.raw.explanation_blocks?.length > 0 && (
+                  {/* content_blocks.py's effective_explanation_blocks() treats
+                      explanation_blocks as authoritative when present, falling
+                      back to the legacy `explanation` string only when it's
+                      absent -- mirrored here (same as DuplicateComparisonDialog
+                      already does) so the preview doesn't show both the
+                      structured blocks and the plain legacy text for the same
+                      explanation. */}
+                  {row.raw.explanation_blocks?.length > 0 ? (
                     <div className="mt-2 flex flex-col gap-2">
                       {row.raw.explanation_blocks.map((block) => <ExplanationBlockPreview key={block.id} block={block} />)}
                     </div>
+                  ) : (
+                    row.raw.explanation && <MixedMathText html={row.raw.explanation} className="mt-2 block text-xs text-[var(--color-text)]" />
                   )}
                 </div>
               )}

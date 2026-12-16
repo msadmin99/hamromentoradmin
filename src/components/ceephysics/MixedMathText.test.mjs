@@ -72,3 +72,33 @@ test("empty/null input renders nothing (no crash)", () => {
   assert.equal(mount("").innerHTML, "");
   assert.equal(mount(null).innerHTML, "");
 });
+
+test("an unrelated sibling re-render does not revert already-rendered math back to raw source", () => {
+  // CP-QB08A follow-up: dangerouslySetInnerHTML is reapplied by React on
+  // every commit that touches this fiber, not only when `html` itself
+  // changes -- in production this showed up as every other row's math
+  // reverting to raw $...$ source the moment any one row's "Preview"
+  // toggle (an unrelated sibling state update) caused BulkImportMcq to
+  // re-render. Reproduced here directly: re-render the same tree with an
+  // unrelated prop change and confirm the math survives.
+  const html = "Given $\\vec{A}=2\\hat{i}+3\\hat{j}$, find its magnitude.";
+  const container = win.document.createElement("div");
+  win.document.body.appendChild(container);
+  const root = createRoot(container);
+
+  function Parent({ tick }) {
+    return React.createElement(
+      "div",
+      null,
+      React.createElement("span", null, `tick=${tick}`),
+      React.createElement(MixedMathText, { html }),
+    );
+  }
+
+  act(() => { root.render(React.createElement(Parent, { tick: 0 })); });
+  assert.equal(container.querySelectorAll(".katex").length, 1);
+
+  act(() => { root.render(React.createElement(Parent, { tick: 1 })); });
+  assert.equal(container.querySelectorAll(".katex").length, 1, "math must survive an unrelated re-render");
+  assert.equal(visibleText(container).includes("$"), false, "no raw $ delimiters should reappear");
+});
