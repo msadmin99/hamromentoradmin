@@ -12,8 +12,38 @@ const TABS = [
   { key: "", label: "All" },
 ];
 
+function DeviceHistory({ userId }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    ceephysicsApi
+      .get(`/admin/devices/history/${userId}/`)
+      .then(setRows)
+      .catch((err) => setError(err.message));
+  }, [userId]);
+
+  if (error) return <p className="text-xs text-brand-red">{error}</p>;
+  if (!rows) return <p className="text-xs text-[var(--color-text-muted)]">Loading history...</p>;
+
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-[var(--color-border)] pt-2 mt-2">
+      {rows.map((r) => (
+        <p key={r.id} className="text-[11px] text-[var(--color-text-muted)]">
+          <span className="font-semibold">{[r.manufacturer, r.model_name].filter(Boolean).join(" ") || r.label || "Unlabeled"}</span>
+          {" · "}{r.status}
+          {r.approved_by ? ` by ${r.approved_by}` : ""}
+          {" · registered "}{new Date(r.registered_at).toLocaleDateString()}
+          {r.revoked_reason ? ` · revoked: ${r.revoked_reason}` : ""}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function DeviceRow({ device, onChanged }) {
   const [busy, setBusy] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
 
   async function approve() {
     setBusy(true);
@@ -44,27 +74,54 @@ function DeviceRow({ device, onChanged }) {
     }
   }
 
+  const deviceName = [device.manufacturer, device.model_name].filter(Boolean).join(" ") || device.label || "Unlabeled";
+
   return (
-    <div className="hm-card flex items-center justify-between p-4">
-      <div>
-        <p className="text-sm font-semibold text-[var(--color-text)]">{device.username} — {device.platform}</p>
-        <p className="text-xs text-[var(--color-text-muted)]">{device.label || "Unlabeled"} · registered {new Date(device.registered_at).toLocaleDateString()}</p>
+    <div className="hm-card flex flex-col p-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-semibold text-[var(--color-text)]">
+            {device.student_name || device.username} — {device.platform}
+          </p>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {device.username}{device.email ? ` · ${device.email}` : ""}{device.phone_number ? ` · ${device.phone_number}` : ""}
+          </p>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {deviceName} · registered {new Date(device.registered_at).toLocaleDateString()}
+          </p>
+          {device.status === "approved" && (
+            <p className="text-[11px] text-[var(--color-text-muted)]">
+              Approved{device.approved_by ? ` by ${device.approved_by}` : ""}{device.approved_at ? ` on ${new Date(device.approved_at).toLocaleDateString()}` : ""}
+              {device.last_active ? ` · last active ${new Date(device.last_active).toLocaleString()}` : " · no playback activity yet"}
+            </p>
+          )}
+          {device.status === "revoked" && device.revoked_reason && (
+            <p className="text-[11px] text-brand-red">Revoked: {device.revoked_reason}</p>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+            device.status === "approved" ? "bg-brand-green-light text-brand-green"
+              : device.status === "revoked" ? "bg-brand-red-light text-brand-red"
+                : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
+          }`}>
+            {device.status}
+          </span>
+          {device.status === "pending" && (
+            <button onClick={approve} disabled={busy} className="text-xs font-semibold text-brand-blue">Approve</button>
+          )}
+          {device.status !== "revoked" && (
+            <button onClick={revoke} disabled={busy} className="text-xs font-semibold text-brand-red">Revoke</button>
+          )}
+        </div>
       </div>
-      <div className="flex items-center gap-2">
-        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
-          device.status === "approved" ? "bg-brand-green-light text-brand-green"
-            : device.status === "revoked" ? "bg-brand-red-light text-brand-red"
-              : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
-        }`}>
-          {device.status}
-        </span>
-        {device.status === "pending" && (
-          <button onClick={approve} disabled={busy} className="text-xs font-semibold text-brand-blue">Approve</button>
-        )}
-        {device.status !== "revoked" && (
-          <button onClick={revoke} disabled={busy} className="text-xs font-semibold text-brand-red">Revoke</button>
-        )}
-      </div>
+      <button
+        onClick={() => setShowHistory((v) => !v)}
+        className="self-start text-[11px] font-semibold text-brand-blue mt-2"
+      >
+        {showHistory ? "Hide device history" : "View device history"}
+      </button>
+      {showHistory && <DeviceHistory userId={device.user_id} />}
     </div>
   );
 }
