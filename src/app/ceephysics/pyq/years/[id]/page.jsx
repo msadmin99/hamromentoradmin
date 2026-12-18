@@ -106,6 +106,7 @@ function ExamYearQuestionsContent() {
   const { id } = useParams();
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [examYear, setExamYear] = useState(null);
 
   function load() {
     setLoading(true);
@@ -113,16 +114,25 @@ function ExamYearQuestionsContent() {
   }
 
   useEffect(load, [id]);
+  useEffect(() => {
+    ceephysicsApi.get(`/admin/pyq/years/${id}/`).then(setExamYear).catch(() => undefined);
+  }, [id]);
 
-  const board = questions[0];
+  const label = examYear ? `${examYear.exam_board_name} ${examYear.year}` : "Exam year";
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <div>
         <Link href="/ceephysics/pyq" className="text-xs font-semibold text-brand-blue">← All exam boards</Link>
-        <h1 className="mt-1 text-lg font-bold text-[var(--color-text)]">
-          {board ? `${board.exam_board_name} ${board.exam_year_value}` : "Exam year"} — Questions
-        </h1>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-lg font-bold text-[var(--color-text)]">{label} — Questions</h1>
+          <Link
+            href={`/ceephysics/pyq/bulk-import?container_id=${id}&label=${encodeURIComponent(label)}`}
+            className="hm-btn-outline text-xs"
+          >
+            Bulk upload questions for this year
+          </Link>
+        </div>
       </div>
       <QuestionForm examYearId={id} onCreated={load} />
       {loading ? (
