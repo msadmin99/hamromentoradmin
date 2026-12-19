@@ -78,6 +78,14 @@ function QuestionFieldsTab({ question, onSaved, setDirty }) {
         <span className="font-semibold text-[var(--color-text-muted)]">Question statement</span>
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} className="hm-input" />
       </label>
+      {text && (
+        <div className="hm-card flex flex-col gap-1 p-3 text-xs">
+          <span className="font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+            Preview (how students will see it)
+          </span>
+          <MixedMathText html={text} className="block text-sm text-[var(--color-text)]" />
+        </div>
+      )}
       <div className="flex flex-col gap-2">
         <span className="text-xs font-semibold text-[var(--color-text-muted)]">
           Answer options (exactly four, one correct)
@@ -90,6 +98,7 @@ function QuestionFieldsTab({ question, onSaved, setDirty }) {
             />
             <span className="w-5 text-xs font-bold text-[var(--color-text-muted)]">{String.fromCharCode(65 + i)}</span>
             <input value={o.text} onChange={(e) => setOptionText(i, e.target.value)} className="hm-input flex-1" />
+            {o.text && <MixedMathText html={o.text} className="w-40 shrink-0 text-xs text-[var(--color-text-muted)]" />}
           </div>
         ))}
       </div>
