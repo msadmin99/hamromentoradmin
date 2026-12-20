@@ -9,6 +9,7 @@ import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 import { extractYoutubeVideoId } from "@/lib/youtubeVideoId";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
 import ExplanationPreview from "@/components/ceephysics/ExplanationPreview";
+import SearchableSelect from "@/components/ceephysics/SearchableSelect";
 import { sanitizeSvg } from "@/lib/contentBlocks";
 
 // G12-CP04 (section C): the six-tab Numerical Solution Builder. Written
@@ -277,6 +278,9 @@ function ClassificationTab({ numerical, chapters, onSave }) {
     setSubtopic(""); // a subtopic from the old topic is never valid under a new one
   }
 
+  const topicOptions = useMemo(() => topics.map((t) => ({ id: t.id, label: t.name })), [topics]);
+  const subtopicOptions = useMemo(() => subtopics.map((s) => ({ id: s.id, label: s.name })), [subtopics]);
+
   async function save() {
     setSaving(true);
     setError("");
@@ -297,24 +301,23 @@ function ClassificationTab({ numerical, chapters, onSave }) {
     <div className="flex flex-col gap-3">
       <div>
         <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Chapter (must stay Grade-XII)</label>
-        <select value={chapterId} onChange={(e) => changeChapter(e.target.value)} className="hm-input">
-          {chapters.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-        </select>
+        <SearchableSelect value={chapterId} onChange={changeChapter} options={chapters} />
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-xs">
-          <span className="font-semibold text-[var(--color-text-muted)]">Topic (narrows this chapter's numericals)</span>
-          <select value={topic} onChange={(e) => changeTopic(e.target.value)} className="hm-input">
-            <option value="">— No topic —</option>
-            {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+          <span className="font-semibold text-[var(--color-text-muted)]">Topic (narrows this chapter&apos;s numericals)</span>
+          <SearchableSelect value={topic} onChange={changeTopic} options={topicOptions} emptyOptionLabel="— No topic —" placeholder="— No topic —" />
         </label>
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-semibold text-[var(--color-text-muted)]">Subtopic</span>
-          <select value={subtopic} onChange={(e) => setSubtopic(e.target.value)} disabled={!topic} className="hm-input">
-            <option value="">— No subtopic —</option>
-            {subtopics.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <SearchableSelect
+            value={subtopic}
+            onChange={setSubtopic}
+            options={subtopicOptions}
+            emptyOptionLabel="— No subtopic —"
+            placeholder={topic ? "— No subtopic —" : "Pick a topic first"}
+            disabled={!topic}
+          />
         </label>
       </div>
       {!topics.length && (
