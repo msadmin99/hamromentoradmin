@@ -141,7 +141,10 @@ function GradeXiiNumericalsContent() {
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <Link href="/ceephysics/grade12" className="text-xs font-semibold text-[var(--color-text-muted)]">← Back to Grade-XII Physics</Link>
-      <h1 className="text-lg font-bold text-[var(--color-text)]">Grade-XII Numerical Solutions</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-bold text-[var(--color-text)]">Grade-XII Numerical Solutions</h1>
+        <Link href="/ceephysics/grade12/numericals/bulk-import" className="hm-btn-outline text-xs">Bulk Import</Link>
+      </div>
 
       <div className="hm-card flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-end gap-3">
