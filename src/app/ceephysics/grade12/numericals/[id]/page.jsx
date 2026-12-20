@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 import { extractYoutubeVideoId } from "@/lib/youtubeVideoId";
+import MixedMathText from "@/components/ceephysics/MixedMathText";
+import ExplanationPreview from "@/components/ceephysics/ExplanationPreview";
+import { sanitizeSvg } from "@/lib/contentBlocks";
 
 // G12-CP04 (section C): the six-tab Numerical Solution Builder. Written
 // Solution reuses the exact same content-block JSON schema/editor
@@ -47,12 +50,34 @@ function QuestionTab({ numerical, onSave }) {
   return (
     <div className="flex flex-col gap-3">
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="hm-input" />
-      <textarea value={questionText} onChange={(e) => setQuestionText(e.target.value)} placeholder="Question statement" rows={5} className="hm-input" />
+      <textarea
+        value={questionText} onChange={(e) => setQuestionText(e.target.value)}
+        placeholder="Question statement -- wrap math in $...$ (or $$...$$ for display), e.g. A ball of mass $m = 2\text{kg}$..."
+        rows={5} className="hm-input"
+      />
+      {questionText && (
+        <div className="hm-card flex flex-col gap-1 p-3 text-xs">
+          <span className="font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Preview (how students will see it)</span>
+          <MixedMathText html={questionText} className="block text-sm text-[var(--color-text)]" />
+        </div>
+      )}
       <div>
         <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Diagram (inline SVG, optional)</label>
         <textarea value={diagramSvg} onChange={(e) => setDiagramSvg(e.target.value)} rows={4} className="hm-input font-mono text-xs" />
       </div>
+      {diagramSvg && (
+        <div className="hm-card flex flex-col gap-1 p-3 text-xs">
+          <span className="font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Diagram preview</span>
+          <MixedMathText as="div" html={sanitizeSvg(diagramSvg)} className="flex justify-center [&_svg]:h-auto [&_svg]:max-w-full" />
+        </div>
+      )}
       <input value={finalAnswer} onChange={(e) => setFinalAnswer(e.target.value)} placeholder="Final answer" className="hm-input" />
+      {finalAnswer && (
+        <div className="hm-card flex flex-col gap-1 p-3 text-xs">
+          <span className="font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Preview</span>
+          <MixedMathText html={finalAnswer} className="block text-sm font-semibold text-brand-green" />
+        </div>
+      )}
       {error && <p className="text-xs text-brand-red">{error}</p>}
       <button onClick={save} disabled={saving} className="hm-btn-primary self-start text-xs">{saving ? "Saving..." : "Save"}</button>
     </div>
@@ -99,6 +124,18 @@ function SolutionTab({ numerical, onSave }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  // Live preview of pasted JSON (e.g. from an AI tool) before saving --
+  // parsed on every keystroke but only re-rendered when it's actually
+  // valid, so an in-progress paste never flashes an error.
+  const previewBlocks = useMemo(() => {
+    try {
+      const parsed = JSON.parse(blocksText);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }, [blocksText]);
+
   async function save() {
     setSaving(true);
     setError("");
@@ -130,6 +167,11 @@ function SolutionTab({ numerical, onSave }) {
       <textarea value={blocksText} onChange={(e) => setBlocksText(e.target.value)} rows={14} className="hm-input font-mono text-xs" />
       {error && <p className="text-xs text-brand-red">{error}</p>}
       <button onClick={save} disabled={saving} className="hm-btn-primary self-start text-xs">{saving ? "Saving..." : "Save"}</button>
+      {previewBlocks ? (
+        <ExplanationPreview blocks={previewBlocks} title="Student preview" />
+      ) : blocksText.trim() ? (
+        <p className="text-xs text-brand-red">Not valid JSON yet -- preview will appear once it parses.</p>
+      ) : null}
     </div>
   );
 }
