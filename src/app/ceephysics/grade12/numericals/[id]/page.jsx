@@ -69,7 +69,7 @@ function QuestionTab({ numerical, onSave }) {
       {diagramSvg && (
         <div className="hm-card flex flex-col gap-1 p-3 text-xs">
           <span className="font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">Diagram preview</span>
-          <MixedMathText as="div" html={sanitizeSvg(diagramSvg)} className="flex justify-center [&_svg]:h-auto [&_svg]:max-w-full" />
+          <MixedMathText as="div" html={sanitizeSvg(diagramSvg)} className="flex justify-center [&_svg]:h-auto [&_svg]:max-w-full [&_svg]:max-h-80 [&_svg]:w-auto" />
         </div>
       )}
       <input value={finalAnswer} onChange={(e) => setFinalAnswer(e.target.value)} placeholder="Final answer" className="hm-input" />

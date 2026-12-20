@@ -308,7 +308,7 @@ export default function NumericalBulkImport() {
               {expandedRows.has(row.row_number) && (
                 <div className="mt-2 rounded-lg border border-[var(--color-border)] p-3">
                   {row.raw.diagram_svg && (
-                    <MixedMathText as="div" html={sanitizeSvg(row.raw.diagram_svg)} className="mb-2 flex justify-center [&_svg]:h-auto [&_svg]:max-w-full" />
+                    <MixedMathText as="div" html={sanitizeSvg(row.raw.diagram_svg)} className="mb-2 flex justify-center [&_svg]:h-auto [&_svg]:max-w-full [&_svg]:max-h-80 [&_svg]:w-auto" />
                   )}
                   {row.raw.final_answer && (
                     <MixedMathText html={row.raw.final_answer} className="mb-2 block text-xs font-semibold text-brand-green" />

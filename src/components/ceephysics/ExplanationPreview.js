@@ -49,9 +49,13 @@ export function ExplanationBlockPreview({ block }) {
       );
     }
     case "svg":
+      // 2026-12-20 (AI-authored Numerical diagrams exposed this): a
+      // near-square viewBox scaled to this card's full width renders
+      // just as tall -- max-w-full alone let one diagram fill several
+      // screens of vertical space. max-h-80 caps it on both axes.
       return c.svg ? (
         <div
-          className="flex justify-center rounded-lg bg-[var(--color-surface-muted)] p-2 [&_svg]:h-auto [&_svg]:max-w-full"
+          className="flex justify-center rounded-lg bg-[var(--color-surface-muted)] p-2 [&_svg]:h-auto [&_svg]:max-w-full [&_svg]:max-h-80 [&_svg]:w-auto"
           dangerouslySetInnerHTML={{ __html: sanitizeSvg(c.svg) }}
         />
       ) : null;
