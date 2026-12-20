@@ -245,8 +245,37 @@ function ClassificationTab({ numerical, chapters, onSave }) {
   const [marks, setMarks] = useState(numerical.marks ?? "");
   const [nebYear, setNebYear] = useState(numerical.neb_year || "");
   const [isFreePreview, setIsFreePreview] = useState(numerical.is_free_preview);
+  const [topic, setTopic] = useState(numerical.topic ?? "");
+  const [subtopic, setSubtopic] = useState(numerical.subtopic ?? "");
+  const [topics, setTopics] = useState([]);
+  const [subtopics, setSubtopics] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  // 2026-12-20 (owner-reported): a chapter can hold 50-100 numericals
+  // with no way to find one topic's subset -- same optional Chapter ->
+  // Topic -> Subtopic tagging already used by qbank.Question, same
+  // cascading-select pattern as its Classification tab.
+  useEffect(() => {
+    const request = chapterId ? ceephysicsApi.get(`/admin/content-topics/?chapter=${chapterId}`) : Promise.resolve([]);
+    request.then(setTopics).catch(() => setTopics([]));
+  }, [chapterId]);
+
+  useEffect(() => {
+    const request = topic ? ceephysicsApi.get(`/admin/content-subtopics/?topic=${topic}`) : Promise.resolve([]);
+    request.then(setSubtopics).catch(() => setSubtopics([]));
+  }, [topic]);
+
+  function changeChapter(value) {
+    setChapterId(value);
+    setTopic(""); // a topic from the old chapter is never valid under a new one
+    setSubtopic("");
+  }
+
+  function changeTopic(value) {
+    setTopic(value);
+    setSubtopic(""); // a subtopic from the old topic is never valid under a new one
+  }
 
   async function save() {
     setSaving(true);
@@ -255,6 +284,7 @@ function ClassificationTab({ numerical, chapters, onSave }) {
       await onSave({
         chapter: Number(chapterId), difficulty, marks: marks === "" ? null : Number(marks),
         neb_year: nebYear, is_free_preview: isFreePreview,
+        topic: topic || null, subtopic: subtopic || null,
       });
     } catch (err) {
       setError(err.message || "Couldn't save.");
@@ -267,10 +297,31 @@ function ClassificationTab({ numerical, chapters, onSave }) {
     <div className="flex flex-col gap-3">
       <div>
         <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Chapter (must stay Grade-XII)</label>
-        <select value={chapterId} onChange={(e) => setChapterId(e.target.value)} className="hm-input">
+        <select value={chapterId} onChange={(e) => changeChapter(e.target.value)} className="hm-input">
           {chapters.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
       </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="font-semibold text-[var(--color-text-muted)]">Topic (narrows this chapter's numericals)</span>
+          <select value={topic} onChange={(e) => changeTopic(e.target.value)} className="hm-input">
+            <option value="">— No topic —</option>
+            {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="font-semibold text-[var(--color-text-muted)]">Subtopic</span>
+          <select value={subtopic} onChange={(e) => setSubtopic(e.target.value)} disabled={!topic} className="hm-input">
+            <option value="">— No subtopic —</option>
+            {subtopics.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
+      </div>
+      {!topics.length && (
+        <p className="text-xs italic text-[var(--color-text-muted)]">
+          This chapter has no topics yet -- add some under Curriculum Management to classify its numericals.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="hm-input w-auto">
           {DIFFICULTY_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
