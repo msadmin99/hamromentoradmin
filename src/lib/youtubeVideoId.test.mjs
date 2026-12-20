@@ -23,6 +23,10 @@ test("extractYoutubeVideoId", async (t) => {
     assert.equal(extractYoutubeVideoId("https://www.youtube.com/embed/kQHSAlB4Prk"), "kQHSAlB4Prk");
   });
 
+  await t.test("extracts the ID from a /live/ link with a tracking param", () => {
+    assert.equal(extractYoutubeVideoId("https://www.youtube.com/live/kQHSAlB4Prk?si=cwrrp_n1GKdsPdRl"), "kQHSAlB4Prk");
+  });
+
   await t.test("tolerates a URL pasted without the https:// scheme", () => {
     assert.equal(extractYoutubeVideoId("youtu.be/kQHSAlB4Prk"), "kQHSAlB4Prk");
   });

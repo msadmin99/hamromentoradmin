@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
+import { extractYoutubeVideoId } from "@/lib/youtubeVideoId";
 
 const STATUS_OPTIONS = ["scheduled", "ongoing", "completed", "cancelled"];
 
@@ -97,7 +98,7 @@ function LiveClassRow({ liveClass, onChanged }) {
     try {
       await ceephysicsApi.patch(`/admin/grade12/live-classes/${liveClass.id}/`, {
         start_at: new Date(startAt).toISOString(), end_at: new Date(endAt).toISOString(),
-        zoom_join_url: zoomUrl, recording_youtube_video_id: recordingId,
+        zoom_join_url: zoomUrl, recording_youtube_video_id: extractYoutubeVideoId(recordingId),
       });
       setEditing(false);
       onChanged();

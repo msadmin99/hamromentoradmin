@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
+import { extractYoutubeVideoId } from "@/lib/youtubeVideoId";
 
 // G12-CP04 (section C): the six-tab Numerical Solution Builder. Written
 // Solution reuses the exact same content-block JSON schema/editor
@@ -67,7 +68,7 @@ function VideoTab({ numerical, onSave }) {
     setSaving(true);
     setError("");
     try {
-      await onSave({ youtube_video_id: youtubeVideoId });
+      await onSave({ youtube_video_id: extractYoutubeVideoId(youtubeVideoId) });
     } catch (err) {
       setError(err.message || "Couldn't save.");
     } finally {
