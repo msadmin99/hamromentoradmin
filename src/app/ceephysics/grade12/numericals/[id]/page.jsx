@@ -349,6 +349,12 @@ function ReviewTab({ numerical, onSave }) {
     { label: "Question statement", ok: !!numerical.question_text?.trim() },
     { label: "Final answer", ok: !!numerical.final_answer?.trim() },
     { label: "Written solution", ok: (numerical.written_solution_blocks || []).length > 0 },
+  ];
+  // 2026-12-21 (owner-reported, bulk-imported numericals couldn't be
+  // published): video/solution PDF are explicitly a separate, later,
+  // one-by-one manual step in the owner's own workflow -- added after
+  // publishing, not before. Shown for visibility, never blocks Publish.
+  const optionalChecks = [
     { label: "Free video or solution PDF", ok: !!numerical.youtube_video_id || numerical.has_solution_pdf },
   ];
   const readyToPublish = checks.every((c) => c.ok);
@@ -372,6 +378,11 @@ function ReviewTab({ numerical, onSave }) {
         {checks.map((c) => (
           <p key={c.label} className={`text-xs ${c.ok ? "text-brand-green" : "text-[var(--color-text-muted)]"}`}>
             {c.ok ? "✓" : "—"} {c.label}
+          </p>
+        ))}
+        {optionalChecks.map((c) => (
+          <p key={c.label} className={`text-xs ${c.ok ? "text-brand-green" : "text-[var(--color-text-muted)]"}`}>
+            {c.ok ? "✓" : "—"} {c.label} <span className="text-[var(--color-text-muted)]">(optional — can add after publishing)</span>
           </p>
         ))}
       </div>
