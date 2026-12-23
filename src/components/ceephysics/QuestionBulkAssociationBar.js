@@ -20,6 +20,8 @@ export default function QuestionBulkAssociationBar({ selectedIds, onClearSelecti
   const [reclassifyTopic, setReclassifyTopic] = useState("");
   const [reclassifySubtopic, setReclassifySubtopic] = useState("");
   const [reclassifying, setReclassifying] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
 
@@ -84,23 +86,20 @@ export default function QuestionBulkAssociationBar({ selectedIds, onClearSelecti
     }
   }
 
-  async function bulkPublish() {
-    const confirmed = window.confirm(
-      `Publish ${selectedIds.size} question(s) now, WITHOUT faculty approval?\n\n` +
-      "They will go live to students immediately. Their review status stays " +
-      "as-is (AI-verified/draft) so faculty can still review and approve them later -- " +
-      "this only skips the normal publish-after-approval order. Superuser-only, and logged."
-    );
-    if (!confirmed) return;
+  async function applyBulkPublish() {
+    setPublishing(true);
     setError("");
     try {
       const data = await ceephysicsApi.post("/admin/qbank/questions/bulk-publish/", {
         question_ids: Array.from(selectedIds),
       });
       setResult({ published: data.published, already_active: data.already_active });
+      setPublishOpen(false);
       onDone();
     } catch (err) {
       setError(err.message || "Couldn't publish the selected questions.");
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -112,7 +111,7 @@ export default function QuestionBulkAssociationBar({ selectedIds, onClearSelecti
         <button onClick={() => setLecturePickerOpen(true)} className="hm-btn-primary text-xs">Bulk attach to lecture(s)</button>
         <button onClick={() => setQadPickerOpen(true)} className="hm-btn-primary text-xs">Bulk attach to QAD set(s)</button>
         <button onClick={() => setReclassifyOpen((v) => !v)} className="hm-btn-primary text-xs">Bulk reclassify</button>
-        <button onClick={bulkPublish} className="hm-btn-outline text-xs text-brand-red">Publish selected (skip faculty review)</button>
+        <button onClick={() => setPublishOpen((v) => !v)} className="hm-btn-outline text-xs text-brand-red">Publish selected (skip faculty review)</button>
         {result && (
           <span className="text-xs text-brand-green">
             {result.reclassified != null
@@ -158,6 +157,19 @@ export default function QuestionBulkAssociationBar({ selectedIds, onClearSelecti
           </label>
           <button onClick={applyReclassify} disabled={reclassifying} className="hm-btn-primary text-xs">
             {reclassifying ? "Applying..." : `Apply to ${selectedIds.size} question(s)`}
+          </button>
+        </div>
+      )}
+
+      {publishOpen && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border)] pt-3">
+          <span className="text-xs text-[var(--color-text-muted)]">
+            Publishes {selectedIds.size} question(s) immediately, live to students. Their review status is
+            left as-is (AI-verified/draft) so faculty can still review and approve them later — this only
+            skips the normal publish-after-approval order.
+          </span>
+          <button onClick={applyBulkPublish} disabled={publishing} className="hm-btn-primary text-xs bg-brand-red border-brand-red">
+            {publishing ? "Publishing..." : `Confirm: publish ${selectedIds.size} question(s) now`}
           </button>
         </div>
       )}
