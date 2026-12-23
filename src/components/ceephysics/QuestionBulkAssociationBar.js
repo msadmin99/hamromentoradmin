@@ -84,6 +84,26 @@ export default function QuestionBulkAssociationBar({ selectedIds, onClearSelecti
     }
   }
 
+  async function bulkPublish() {
+    const confirmed = window.confirm(
+      `Publish ${selectedIds.size} question(s) now, WITHOUT faculty approval?\n\n` +
+      "They will go live to students immediately. Their review status stays " +
+      "as-is (AI-verified/draft) so faculty can still review and approve them later -- " +
+      "this only skips the normal publish-after-approval order. Superuser-only, and logged."
+    );
+    if (!confirmed) return;
+    setError("");
+    try {
+      const data = await ceephysicsApi.post("/admin/qbank/questions/bulk-publish/", {
+        question_ids: Array.from(selectedIds),
+      });
+      setResult({ published: data.published, already_active: data.already_active });
+      onDone();
+    } catch (err) {
+      setError(err.message || "Couldn't publish the selected questions.");
+    }
+  }
+
   return (
     <div className="hm-card flex flex-col gap-3 p-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -92,10 +112,13 @@ export default function QuestionBulkAssociationBar({ selectedIds, onClearSelecti
         <button onClick={() => setLecturePickerOpen(true)} className="hm-btn-primary text-xs">Bulk attach to lecture(s)</button>
         <button onClick={() => setQadPickerOpen(true)} className="hm-btn-primary text-xs">Bulk attach to QAD set(s)</button>
         <button onClick={() => setReclassifyOpen((v) => !v)} className="hm-btn-primary text-xs">Bulk reclassify</button>
+        <button onClick={bulkPublish} className="hm-btn-outline text-xs text-brand-red">Publish selected (skip faculty review)</button>
         {result && (
           <span className="text-xs text-brand-green">
             {result.reclassified != null
               ? `Reclassified ${result.reclassified} question(s).`
+              : result.published != null
+              ? `Published ${result.published} question(s)${result.already_active > 0 ? ` (${result.already_active} were already published)` : ""}.`
               : `Attached ${result.created} new association(s)${result.skipped_existing > 0 ? `, ${result.skipped_existing} already existed` : ""}.`}
           </span>
         )}
