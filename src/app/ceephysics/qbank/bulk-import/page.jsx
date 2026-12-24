@@ -23,14 +23,21 @@ import { ceephysicsApi } from "@/lib/ceephysicsApi";
 // "academic destination selection" requirement), while a plain CSV
 // with its own subject/chapter columns can still skip it entirely.
 //
-// Separately, an *optional* Curriculum chapter -> Topic -> Subtopic
-// picker ("allow chapter-level importing when appropriate and optional
-// Topic/Subtopic classification during import") reuses the existing
-// faculty-managed catalog hierarchy -- independent of the storage
-// chapter above, and independent of whether that came from the URL or
-// the picker. Left blank, imported questions are simply classified
-// later via the existing individual/bulk reclassification tools
-// ("subsequent academic review"), exactly as before this existed.
+// Curriculum classification simplification (2026-12-24): a Question row
+// has two genuinely separate backend fields -- `chapter` (which qbank
+// Chapter container it's stored in, required for ZIP/JSON) and
+// `unified_chapter`/`topic`/`subtopic` (optional classification against
+// the faculty-managed catalog hierarchy) -- these can't be merged into
+// one field. But qbank.Chapter and catalog.Chapter names match exactly
+// ~93% of the time (same real-world chapter, two historically separate
+// tables -- see reconcile_curriculum's own exact-name match), so instead
+// of showing two independently-driven "Chapter" pickers side by side
+// (confusing: looks like the same choice made twice), the curriculum
+// chapter is auto-matched by name from the Academic destination chapter
+// above. Only Topic/Subtopic (which qbank.Chapter has no equivalent of)
+// stay as an always-visible optional picker; the matched/raw chapter
+// picker itself only reappears if there's no name match, or the admin
+// explicitly asks to override it.
 function QbankBulkImportContent() {
   const params = useSearchParams();
   const urlContainerId = params.get("container_id");
@@ -46,6 +53,7 @@ function QbankBulkImportContent() {
   const [unifiedChapterId, setUnifiedChapterId] = useState("");
   const [topicId, setTopicId] = useState("");
   const [subtopicId, setSubtopicId] = useState("");
+  const [curriculumOverride, setCurriculumOverride] = useState(false);
 
   useEffect(() => {
     if (urlContainerId) return; // already resolved via the URL -- no picker needed
@@ -61,6 +69,23 @@ function QbankBulkImportContent() {
     ceephysicsApi.get("/admin/content-chapters/").then(setUnifiedChapters).catch(() => undefined);
   }, []);
 
+  // Auto-match the curriculum chapter from the selected Academic
+  // destination chapter's name, unless the admin has chosen to override
+  // it manually. Re-runs whenever the storage chapter or the catalog
+  // chapter list changes; clears the match (back to "Unmapped") if the
+  // storage chapter is cleared or no name match exists.
+  useEffect(() => {
+    if (curriculumOverride) return;
+    const storageChapterName = chapters.find((c) => String(c.id) === String(chapterId))?.name;
+    const normalize = (s) => (s || "").trim().toLowerCase();
+    const match = storageChapterName
+      ? unifiedChapters.find((c) => normalize(c.name) === normalize(storageChapterName))
+      : undefined;
+    setUnifiedChapterId(match ? String(match.id) : "");
+    setTopicId("");
+    setSubtopicId("");
+  }, [chapterId, chapters, unifiedChapters, curriculumOverride]);
+
   useEffect(() => {
     const request = unifiedChapterId ? ceephysicsApi.get(`/admin/content-topics/?chapter=${unifiedChapterId}`) : Promise.resolve([]);
     request.then(setTopics).catch(() => setTopics([]));
@@ -70,6 +95,8 @@ function QbankBulkImportContent() {
     const request = topicId ? ceephysicsApi.get(`/admin/content-subtopics/?topic=${topicId}`) : Promise.resolve([]);
     request.then(setSubtopics).catch(() => setSubtopics([]));
   }, [topicId]);
+
+  const matchedChapterName = unifiedChapters.find((c) => String(c.id) === String(unifiedChapterId))?.name;
 
   return (
     <>
@@ -85,7 +112,12 @@ function QbankBulkImportContent() {
           </label>
           <label className="flex flex-col gap-1 text-xs">
             <span className="font-semibold text-[var(--color-text-muted)]">Chapter</span>
-            <select value={chapterId} onChange={(e) => setChapterId(e.target.value)} disabled={!subjectId} className="hm-input w-auto">
+            <select
+              value={chapterId}
+              onChange={(e) => { setChapterId(e.target.value); setCurriculumOverride(false); }}
+              disabled={!subjectId}
+              className="hm-input w-auto"
+            >
               <option value="">— Choose chapter —</option>
               {chapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -97,17 +129,29 @@ function QbankBulkImportContent() {
       )}
 
       <div className="mx-4 mb-2 hm-card flex flex-wrap items-end gap-2 p-3 sm:mx-6">
-        <label className="flex flex-col gap-1 text-xs">
-          <span className="font-semibold text-[var(--color-text-muted)]">Curriculum chapter (optional)</span>
-          <select
-            value={unifiedChapterId}
-            onChange={(e) => { setUnifiedChapterId(e.target.value); setTopicId(""); setSubtopicId(""); }}
-            className="hm-input w-auto"
-          >
-            <option value="">— Unmapped —</option>
-            {unifiedChapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+        {!curriculumOverride && chapterId && matchedChapterName ? (
+          <label className="flex flex-col gap-1 text-xs">
+            <span className="font-semibold text-[var(--color-text-muted)]">Syllabus classification</span>
+            <span className="hm-input flex w-auto items-center gap-2 bg-[var(--color-surface-muted)]">
+              {matchedChapterName} <span className="text-[10px] text-[var(--color-text-muted)]">(matched automatically)</span>
+              <button type="button" onClick={() => setCurriculumOverride(true)} className="text-[10px] font-semibold text-brand-blue underline">
+                Change
+              </button>
+            </span>
+          </label>
+        ) : (
+          <label className="flex flex-col gap-1 text-xs">
+            <span className="font-semibold text-[var(--color-text-muted)]">Syllabus classification (optional)</span>
+            <select
+              value={unifiedChapterId}
+              onChange={(e) => { setUnifiedChapterId(e.target.value); setTopicId(""); setSubtopicId(""); }}
+              className="hm-input w-auto"
+            >
+              <option value="">— Unmapped —</option>
+              {unifiedChapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-semibold text-[var(--color-text-muted)]">Topic</span>
           <select value={topicId} onChange={(e) => { setTopicId(e.target.value); setSubtopicId(""); }} disabled={!unifiedChapterId} className="hm-input w-auto">
