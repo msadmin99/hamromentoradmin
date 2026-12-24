@@ -80,6 +80,7 @@ function LecturesLandingContent() {
 
       <div className="flex flex-wrap gap-3">
         <Link href="/ceephysics/lectures/library" className="hm-btn-outline text-sm">📚 Shared Lecture Library</Link>
+        <Link href="/ceephysics/lectures/live-classes" className="hm-btn-outline text-sm">📅 Live Classes</Link>
         <Link href="/ceephysics/lectures/jobs" className="hm-btn-outline text-sm">🎬 Video Upload &amp; Processing Manager</Link>
         <Link href="/ceephysics/plans" className="hm-btn-outline text-sm">Manage packages in full →</Link>
       </div>
