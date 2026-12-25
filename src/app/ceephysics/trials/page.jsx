@@ -9,6 +9,7 @@ import { ceephysicsApi } from "@/lib/ceephysicsApi";
 const TABS = [
   { key: "review", label: "Review Queue" },
   { key: "active", label: "Active Trials" },
+  { key: "classRequests", label: "Trial Class Requests" },
   { key: "settings", label: "Trial Settings" },
 ];
 
@@ -341,6 +342,184 @@ function ActiveTrialsTab() {
   );
 }
 
+const PACKAGE_TYPE_LABELS = {
+  complete: "Complete Physics",
+  crash: "Crash Course",
+  grade_xii: "Grade-XII Physics",
+};
+
+const CLASS_REQUEST_STATUS_FILTERS = [
+  { value: "", label: "All" },
+  { value: "pending", label: "Pending" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+];
+
+function TrialClassRequestRow({ request, defaultDurationDays, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function approve() {
+    const input = prompt(
+      `Approve this request for how many days of trial access? (leave blank for the default of ${defaultDurationDays} day(s))`,
+    );
+    if (input === null) return;
+    let durationDays;
+    if (input.trim()) {
+      const parsed = Number(input);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        alert("Enter a positive whole number of days, or leave it blank for the default.");
+        return;
+      }
+      durationDays = parsed;
+    }
+    if (!confirm(`Approve ${request.username}'s trial request for ${PACKAGE_TYPE_LABELS[request.package_type]}? This grants only that one package.`)) return;
+    setBusy(true); setError("");
+    try {
+      await ceephysicsApi.post(`/admin/trial-class-requests/${request.id}/approve/`, durationDays ? { duration_days: durationDays } : {});
+      onChanged();
+    } catch (err) {
+      setError(err.message || "Approval failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reject() {
+    const reason = promptForReason("Reason for rejecting this trial request? This is shown to the student by email.");
+    if (!reason) return;
+    setBusy(true); setError("");
+    try {
+      await ceephysicsApi.post(`/admin/trial-class-requests/${request.id}/reject/`, { reason });
+      onChanged();
+    } catch (err) {
+      setError(err.message || "Rejection failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="hm-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-[var(--color-text)]">
+            {request.username} <span className="text-[var(--color-text-muted)]">({request.email})</span>
+          </p>
+          <p className="text-xs text-[var(--color-text-muted)]">
+            {PACKAGE_TYPE_LABELS[request.package_type]} · requested {new Date(request.requested_at).toLocaleString()}
+            {request.decided_at && ` · decided ${new Date(request.decided_at).toLocaleString()} by ${request.decided_by_username || "system"}`}
+          </p>
+          {request.status === "approved" && request.expires_at && (
+            <p className="text-xs text-[var(--color-text-muted)]">Trial expires {new Date(request.expires_at).toLocaleString()}</p>
+          )}
+          {request.status === "rejected" && request.rejection_reason && (
+            <p className="text-xs text-[var(--color-text-muted)]"><span className="font-semibold">Reason: </span>{request.rejection_reason}</p>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+            request.status === "approved" ? "bg-brand-green-light text-brand-green"
+              : request.status === "rejected" ? "bg-brand-red-light text-brand-red"
+                : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"
+          }`}>
+            {request.status}
+          </span>
+          <Link href={`/ceephysics/students?search=${encodeURIComponent(request.username)}`} className="hm-btn-outline text-xs">Find student</Link>
+        </div>
+      </div>
+
+      {error && <p className="mt-2 text-xs text-brand-red">{error}</p>}
+
+      {request.status === "pending" && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button onClick={approve} disabled={busy} className="hm-btn-primary text-xs">Approve</button>
+          <button onClick={reject} disabled={busy} className="hm-btn-outline text-xs text-brand-red">Reject</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TrialClassRequestsTab() {
+  const [status, setStatus] = useState("pending");
+  const [packageType, setPackageType] = useState("");
+  const [search, setSearch] = useState("");
+  const [requests, setRequests] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [defaultDurationDays, setDefaultDurationDays] = useState(3);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  function load() {
+    setLoading(true); setError("");
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (packageType) params.set("package_type", packageType);
+    if (search) params.set("search", search);
+    const qs = params.toString();
+    Promise.all([
+      ceephysicsApi.get(`/admin/trial-class-requests/${qs ? `?${qs}` : ""}`),
+      ceephysicsApi.get("/admin/trial-class-requests/summary/"),
+    ])
+      .then(([requestsData, summaryData]) => { setRequests(requestsData); setSummary(summaryData); })
+      .catch((err) => setError(err.message || "Couldn't load trial class requests."))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(load, [status, packageType]);
+  useEffect(() => {
+    ceephysicsApi.get("/admin/trial-settings/").then((s) => setDefaultDurationDays(s.trial_class_duration_days)).catch(() => {});
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-xs text-[var(--color-text-muted)]">
+        Website &quot;Start Trial Class&quot; requests -- approving grants a short, time-limited complimentary purchase for
+        exactly the requested package only (never the other two), through the same audited purchase/entitlement
+        path as a real purchase.
+      </p>
+
+      {summary && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[["Total", summary.total], ["Pending", summary.pending], ["Approved", summary.approved], ["Rejected", summary.rejected]].map(([label, value]) => (
+            <div key={label} className="hm-card p-3 text-center">
+              <p className="text-lg font-bold text-[var(--color-text)]">{value}</p>
+              <p className="text-xs text-[var(--color-text-muted)]">{label}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <form onSubmit={(e) => { e.preventDefault(); load(); }} className="flex flex-wrap gap-2">
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by username or email" className="hm-input flex-1" />
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className="hm-input w-auto">
+          {CLASS_REQUEST_STATUS_FILTERS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+        </select>
+        <select value={packageType} onChange={(e) => setPackageType(e.target.value)} className="hm-input w-auto">
+          <option value="">All packages</option>
+          {Object.entries(PACKAGE_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <button type="submit" className="hm-btn-outline text-xs">Search</button>
+      </form>
+
+      {loading ? (
+        <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
+      ) : error ? (
+        <p className="text-sm text-brand-red">{error}</p>
+      ) : requests.length === 0 ? (
+        <p className="text-sm text-[var(--color-text-muted)]">Nothing here.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {requests.map((r) => (
+            <TrialClassRequestRow key={r.id} request={r} defaultDurationDays={defaultDurationDays} onChanged={load} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const SCOPE_FIELDS = [
   { key: "scope_complete_lectures", label: "Complete Physics lectures" },
   { key: "scope_crash_lectures", label: "Crash Course lectures" },
@@ -431,6 +610,29 @@ function SettingsTab() {
         </p>
       </div>
 
+      <div className="hm-card flex flex-col gap-3 p-4">
+        <label className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
+          <input
+            type="checkbox" checked={settings.trial_class_requests_enabled}
+            onChange={(e) => setSettings({ ...settings, trial_class_requests_enabled: e.target.checked })}
+          />
+          Website &quot;Start Trial Class&quot; requests are available (launch gate)
+        </label>
+        <p className="text-xs text-[var(--color-text-muted)]">
+          A completely separate request/review flow from the entrance/Grade-XII trials above -- a visitor on the
+          public website requests a trial of one specific package, which an admin reviews on the &quot;Trial Class
+          Requests&quot; tab. Off by default. While off, the website refuses new requests.
+        </p>
+        <label className="block text-xs font-semibold text-[var(--color-text-muted)]">
+          Default trial length (days) -- used unless the approving admin overrides it per-request
+        </label>
+        <input
+          type="number" min="1" value={settings.trial_class_duration_days}
+          onChange={(e) => setSettings({ ...settings, trial_class_duration_days: Number(e.target.value) })}
+          className="hm-input w-40"
+        />
+      </div>
+
       {error && <p className="max-w-lg rounded-lg bg-brand-red-light px-3 py-2 text-xs font-medium text-brand-red">{error}</p>}
       {savedAt && !error && <p className="text-xs font-medium text-green-700">Saved at {savedAt.toLocaleTimeString()}.</p>}
       <button type="submit" disabled={saving} className="hm-btn-primary self-start">{saving ? "Saving..." : "Save trial settings"}</button>
@@ -467,6 +669,7 @@ function TrialsContent() {
 
       {tab === "review" && <ReviewQueueTab />}
       {tab === "active" && <ActiveTrialsTab />}
+      {tab === "classRequests" && <TrialClassRequestsTab />}
       {tab === "settings" && <SettingsTab />}
     </div>
   );
