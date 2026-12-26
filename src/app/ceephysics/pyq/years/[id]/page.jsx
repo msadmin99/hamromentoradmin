@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsStaff";
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
@@ -57,7 +57,7 @@ function QuestionForm({ examYearId, onCreated }) {
   );
 }
 
-function QuestionRow({ question, onChanged }) {
+function QuestionRow({ question, selected, onToggleSelect, onChanged }) {
   async function toggleActive() {
     await ceephysicsApi.patch(`/admin/qbank/questions/${question.id}/`, { is_active: !question.is_active });
     onChanged();
@@ -72,7 +72,10 @@ function QuestionRow({ question, onChanged }) {
   return (
     <div className="hm-card p-4">
       <div className="flex items-start justify-between gap-3">
-        <MixedMathText html={question.text} className="text-sm font-medium text-[var(--color-text)]" />
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={selected} onChange={() => onToggleSelect(question.id)} />
+          <MixedMathText html={question.text} className="text-sm font-medium text-[var(--color-text)]" />
+        </label>
         <div className="flex flex-none items-center gap-2">
           <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${question.is_active ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}>
             {question.is_active ? "Published" : "Draft"}
@@ -104,19 +107,57 @@ function QuestionRow({ question, onChanged }) {
 
 function ExamYearQuestionsContent() {
   const { id } = useParams();
+  const searchParams = useSearchParams();
+  const importBatch = searchParams.get("import_batch") || "";
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [examYear, setExamYear] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishResult, setPublishResult] = useState(null);
+  const [publishError, setPublishError] = useState("");
 
   function load() {
     setLoading(true);
-    ceephysicsApi.get(`/admin/qbank/questions/?exam_year=${id}`).then(setQuestions).finally(() => setLoading(false));
+    const qs = new URLSearchParams({ exam_year: id });
+    if (importBatch) qs.set("import_batch", importBatch);
+    ceephysicsApi.get(`/admin/qbank/questions/?${qs.toString()}`).then(setQuestions).finally(() => setLoading(false));
   }
 
-  useEffect(load, [id]);
+  useEffect(load, [id, importBatch]);
   useEffect(() => {
     ceephysicsApi.get(`/admin/pyq/years/${id}/`).then(setExamYear).catch(() => undefined);
   }, [id]);
+
+  function toggleSelect(questionId) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(questionId)) next.delete(questionId);
+      else next.add(questionId);
+      return next;
+    });
+  }
+
+  const allSelected = questions.length > 0 && questions.every((q) => selectedIds.has(q.id));
+
+  async function applyBulkPublish() {
+    setPublishing(true);
+    setPublishError("");
+    try {
+      const data = await ceephysicsApi.post("/admin/qbank/questions/bulk-publish/", {
+        question_ids: Array.from(selectedIds),
+      });
+      setPublishResult({ published: data.published, already_active: data.already_active });
+      setPublishOpen(false);
+      setSelectedIds(new Set());
+      load();
+    } catch (err) {
+      setPublishError(err.message || "Couldn't publish the selected questions.");
+    } finally {
+      setPublishing(false);
+    }
+  }
 
   const label = examYear ? `${examYear.exam_board_name} ${examYear.year}` : "Exam year";
 
@@ -134,14 +175,75 @@ function ExamYearQuestionsContent() {
           </Link>
         </div>
       </div>
+
+      {/* Review-uploaded-MCQs scoping: a bulk import lands here with
+          ?import_batch=<id> (BulkImportMcq's "View imported questions"
+          link) so faculty can review just the freshly uploaded rows
+          instead of this exam year's entire question history. */}
+      {importBatch && (
+        <div className="hm-card flex flex-wrap items-center justify-between gap-2 p-3">
+          <span className="text-xs text-[var(--color-text-muted)]">
+            Showing only the {questions.length} question(s) from import batch #{importBatch}.
+          </span>
+          <Link href={`/ceephysics/pyq/years/${id}`} className="text-xs font-semibold text-brand-blue">
+            View all questions for this year
+          </Link>
+        </div>
+      )}
+
       <QuestionForm examYearId={id} onCreated={load} />
+
+      {questions.length > 0 && (
+        <label className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+          <input
+            type="checkbox" checked={allSelected}
+            onChange={() => setSelectedIds(allSelected ? new Set() : new Set(questions.map((q) => q.id)))}
+          />
+          Select all {questions.length} question(s)
+        </label>
+      )}
+
+      {selectedIds.size > 0 && (
+        <div className="hm-card flex flex-col gap-3 p-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs font-semibold text-[var(--color-text)]">{selectedIds.size} question(s) selected</span>
+            <button onClick={() => setSelectedIds(new Set())} className="hm-btn-outline text-xs">Clear selection</button>
+            <button onClick={() => setPublishOpen((v) => !v)} className="hm-btn-outline text-xs text-brand-red">
+              Publish selected (skip faculty review)
+            </button>
+            {publishError && <span className="text-xs text-brand-red">{publishError}</span>}
+          </div>
+          {publishOpen && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border)] pt-3">
+              <span className="text-xs text-[var(--color-text-muted)]">
+                Publishes {selectedIds.size} question(s) immediately, live to students. Their review status is
+                left as-is (AI-verified/draft) so faculty can still review and approve them later — this only
+                skips the normal publish-after-approval order. Superuser-only; the same bypass used in the
+                QBank Question Library.
+              </span>
+              <button onClick={applyBulkPublish} disabled={publishing} className="hm-btn-primary text-xs bg-brand-red border-brand-red">
+                {publishing ? "Publishing..." : `Confirm: publish ${selectedIds.size} question(s) now`}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {publishResult && (
+        <p className="text-xs text-brand-green">
+          Published {publishResult.published} question(s)
+          {publishResult.already_active > 0 ? ` (${publishResult.already_active} were already published)` : ""}.
+        </p>
+      )}
+
       {loading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Loading...</p>
       ) : questions.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">No questions yet.</p>
       ) : (
         <div className="flex flex-col gap-3">
-          {questions.map((q) => <QuestionRow key={q.id} question={q} onChanged={load} />)}
+          {questions.map((q) => (
+            <QuestionRow key={q.id} question={q} selected={selectedIds.has(q.id)} onToggleSelect={toggleSelect} onChanged={load} />
+          ))}
         </div>
       )}
     </div>
@@ -152,7 +254,9 @@ export default function CeePhysicsPyqYearQuestionsPage() {
   return (
     <RequireCeePhysicsStaff>
       <CeePhysicsShell>
-        <ExamYearQuestionsContent />
+        <Suspense fallback={null}>
+          <ExamYearQuestionsContent />
+        </Suspense>
       </CeePhysicsShell>
     </RequireCeePhysicsStaff>
   );

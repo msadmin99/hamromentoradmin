@@ -267,7 +267,17 @@ export default function BulkImportMcq({ destination, title, containerId, contain
           </div>
           {summary.created > 0 && (
             <div className="flex gap-2">
-              <Link href={`/ceephysics/qbank/library?import_batch=${summary.batchId}`} className="hm-btn-primary text-xs">
+              {/* Destination-aware "review uploaded MCQs" link (owner
+                  report, 2026-12-26): this used to always point at the
+                  QBank Library regardless of destination, so a PYQ
+                  import landed an admin in the wrong section instead of
+                  back on the exam year they just uploaded into. */}
+              <Link
+                href={destination === "pyq" && containerId
+                  ? `/ceephysics/pyq/years/${containerId}?import_batch=${summary.batchId}`
+                  : `/ceephysics/qbank/library?import_batch=${summary.batchId}`}
+                className="hm-btn-primary text-xs"
+              >
                 View imported questions
               </Link>
               <Link href={`/ceephysics/qbank/review-queue?import_batch=${summary.batchId}`} className="hm-btn-outline text-xs">
