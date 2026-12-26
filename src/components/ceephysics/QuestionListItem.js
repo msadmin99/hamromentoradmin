@@ -73,6 +73,15 @@ export default function QuestionListItem({
             <p className="text-xs text-[var(--color-text-muted)]">
               #{question.id}
               {showChapter && question.subject_name && ` · ${question.subject_name} / ${question.chapter_name}`}
+              {/* PYQ/QBank bulk-import parity (2026-12-26): a question
+                  imported via the PYQ bulk importer has no chapter/
+                  subject at all (it belongs to an exam_year instead) --
+                  AdminQuestionSerializer already returns exam_board_name/
+                  exam_year_value for these rows; this just displays them,
+                  so "View imported questions" after a PYQ import (this
+                  same shared row renderer, reached from the Library) no
+                  longer silently drops the question's academic context. */}
+              {showChapter && !question.subject_name && question.exam_board_name && ` · ${question.exam_board_name} ${question.exam_year_value ?? ""}`}
               {question.difficulty && ` · ${question.difficulty}`}
             </p>
             <MixedMathText html={question.text} className="text-sm text-[var(--color-text)]" />
