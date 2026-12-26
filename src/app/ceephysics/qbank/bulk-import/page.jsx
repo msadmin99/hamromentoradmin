@@ -37,8 +37,16 @@ function QbankBulkImportContent() {
 
   const [subjects, setSubjects] = useState([]);
   const [chapters, setChapters] = useState([]);
+  // Curriculum chapters with no qbank.Chapter yet under the selected
+  // Subject (2026-12-26, owner-approved inline sync): offered in the
+  // same dropdown, clearly labeled, and only ever turned into a real
+  // qbank.Chapter when the admin actually picks one -- never just
+  // because the dropdown was opened.
+  const [missingChapters, setMissingChapters] = useState([]);
   const [subjectId, setSubjectId] = useState("");
   const [chapterId, setChapterId] = useState(urlContainerId || "");
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState("");
 
   const [topics, setTopics] = useState([]);
   const [subtopics, setSubtopics] = useState([]);
@@ -52,9 +60,44 @@ function QbankBulkImportContent() {
   }, [urlContainerId]);
 
   useEffect(() => {
-    const request = subjectId ? ceephysicsApi.get(`/admin/qbank/chapters/?subject=${subjectId}`) : Promise.resolve([]);
-    request.then(setChapters).catch(() => setChapters([]));
+    setSyncError("");
+    if (!subjectId) {
+      setChapters([]);
+      setMissingChapters([]);
+      return;
+    }
+    ceephysicsApi.get(`/admin/qbank/chapters/?subject=${subjectId}&include_missing=1`)
+      .then((data) => {
+        setChapters(data.chapters);
+        setMissingChapters(data.missing_catalog_chapters);
+      })
+      .catch(() => { setChapters([]); setMissingChapters([]); });
   }, [subjectId]);
+
+  // A missing entry is selected as "new:<catalog_chapter_id>" -- resolve
+  // it to a real qbank.Chapter (creating it if needed) before letting it
+  // flow into the normal chapterId state everything else already reads.
+  const handleChapterSelect = async (value) => {
+    setSyncError("");
+    if (!value.startsWith("new:")) {
+      setChapterId(value);
+      return;
+    }
+    const catalogChapterId = Number(value.slice(4));
+    setSyncing(true);
+    try {
+      const created = await ceephysicsApi.post("/admin/qbank/chapters/sync-from-catalog/", {
+        subject: Number(subjectId), catalog_chapter: catalogChapterId,
+      });
+      setChapters((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
+      setMissingChapters((prev) => prev.filter((m) => m.catalog_chapter_id !== catalogChapterId));
+      setChapterId(String(created.id));
+    } catch (err) {
+      setSyncError(err?.message || "Could not link this chapter to QBank. Please try again.");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   // Derive the curriculum classification from the selected storage
   // chapter's own persisted unified_chapter link -- works the same
@@ -98,14 +141,27 @@ function QbankBulkImportContent() {
           </label>
           <label className="flex flex-col gap-1 text-xs">
             <span className="font-semibold text-[var(--color-text-muted)]">Chapter</span>
-            <select value={chapterId} onChange={(e) => setChapterId(e.target.value)} disabled={!subjectId} className="hm-input w-auto">
+            <select
+              value={chapterId}
+              onChange={(e) => handleChapterSelect(e.target.value)}
+              disabled={!subjectId || syncing}
+              className="hm-input w-auto"
+            >
               <option value="">— Choose chapter —</option>
               {chapters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {missingChapters.map((m) => (
+                <option key={`new:${m.catalog_chapter_id}`} value={`new:${m.catalog_chapter_id}`}>
+                  {m.name} (Not yet in QBank)
+                </option>
+              ))}
             </select>
           </label>
           <p className="text-xs text-[var(--color-text-muted)]">
-            Required for ZIP/JSON uploads. A plain CSV with its own subject/chapter columns can skip this.
+            {syncing
+              ? "Linking this chapter to QBank…"
+              : "Required for ZIP/JSON uploads. A plain CSV with its own subject/chapter columns can skip this."}
           </p>
+          {syncError && <p className="text-xs text-[var(--color-danger,#b91c1c)]">{syncError}</p>}
         </div>
       )}
 
