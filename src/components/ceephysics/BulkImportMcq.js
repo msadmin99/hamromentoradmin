@@ -113,6 +113,49 @@ export default function BulkImportMcq({ destination, title, containerId, contain
   const [busy, setBusy] = useState(false);
   const [compareRow, setCompareRow] = useState(null); // {row, candidateId}
   const [expandedPreviewRows, setExpandedPreviewRows] = useState(new Set());
+  // QB-DUP Phase 1: a duplicate row is no longer just "invalid". It
+  // carries its own decision -- 'skip' (default) or 'keep_both' -- and
+  // the three statuses can be filtered independently.
+  const [rowActions, setRowActions] = useState({}); // {row_number: 'skip'|'keep_both'}
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  function rowStatus(row) {
+    // Derived, not read straight through, so this keeps working against a
+    // backend that predates the `status` field.
+    return row.status || (row.valid ? "valid" : "invalid");
+  }
+
+  function actionFor(row) {
+    return rowActions[row.row_number] || row.action || "skip";
+  }
+
+  /** Keep both == import it, so the decision drives the selection rather
+   * than the admin having to tick a box as well. */
+  function setRowAction(rowNumber, action) {
+    setRowActions((prev) => ({ ...prev, [rowNumber]: action }));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (action === "keep_both") next.add(rowNumber); else next.delete(rowNumber);
+      return next;
+    });
+  }
+
+  function setAllDuplicateActions(action) {
+    if (!batch) return;
+    const duplicates = batch.rows.filter((r) => rowStatus(r) === "duplicate");
+    setRowActions((prev) => {
+      const next = { ...prev };
+      duplicates.forEach((r) => { next[r.row_number] = action; });
+      return next;
+    });
+    setSelected((prev) => {
+      const next = new Set(prev);
+      duplicates.forEach((r) => {
+        if (action === "keep_both") next.add(r.row_number); else next.delete(r.row_number);
+      });
+      return next;
+    });
+  }
 
   function togglePreview(rowNumber) {
     setExpandedPreviewRows((prev) => {
@@ -134,7 +177,12 @@ export default function BulkImportMcq({ destination, title, containerId, contain
         unified_chapter: unifiedChapterId || undefined, topic: topicId || undefined, subtopic: subtopicId || undefined,
       });
       setBatch(data);
+      // Only `valid` rows are preselected. Duplicates start unselected
+      // because Skip is their default -- an import must never silently
+      // create a second copy of existing content.
       setSelected(new Set(data.rows.filter((r) => r.valid).map((r) => r.row_number)));
+      setRowActions({});
+      setStatusFilter("all");
     } catch (err) {
       setError(err.message || "Couldn't parse this file.");
     } finally {
@@ -164,6 +212,20 @@ export default function BulkImportMcq({ destination, title, containerId, contain
       if (updatedRow.valid) {
         setSelected((prev) => new Set(prev).add(rowNumber));
       }
+      // A correction can turn a duplicate into a valid row or vice versa,
+      // so any decision made about the old version is no longer meaningful.
+      setRowActions((prev) => {
+        const next = { ...prev };
+        delete next[rowNumber];
+        return next;
+      });
+      if (!updatedRow.valid) {
+        setSelected((prev) => {
+          const next = new Set(prev);
+          next.delete(rowNumber);
+          return next;
+        });
+      }
       setEditingRow(null);
     } catch (err) {
       setError(err.message || "Couldn't save that correction.");
@@ -184,8 +246,16 @@ export default function BulkImportMcq({ destination, title, containerId, contain
     setError("");
     const batchId = batch.id;
     try {
+      // QB-DUP Phase 1: the per-row decisions travel with the confirm, and
+      // the server re-checks every duplicate against the database before
+      // importing -- this payload is a request, not the final verdict.
       const result = await ceephysicsApi.post(`/admin/qbank/bulk-import/${batchId}/confirm/`, {
         row_numbers: Array.from(selected),
+        actions: Object.fromEntries(
+          batch.rows
+            .filter((r) => rowStatus(r) === "duplicate")
+            .map((r) => [r.row_number, actionFor(r)]),
+        ),
       });
       setSummary({ ...result, batchId });
       setBatch(null);
@@ -204,6 +274,14 @@ export default function BulkImportMcq({ destination, title, containerId, contain
   // a guided wizard rather than one monolithic form. Matches the
   // actual three screens this component renders; doesn't invent
   // additional steps beyond what it actually does.
+  // Counted from the rows rather than read from batch.duplicate_count so
+  // they stay correct after an inline "Fix" re-validates a row.
+  const duplicateCount = batch ? batch.rows.filter((r) => rowStatus(r) === "duplicate").length : 0;
+  const errorCount = batch ? batch.rows.filter((r) => rowStatus(r) === "invalid").length : 0;
+  const visibleRows = batch
+    ? batch.rows.filter((r) => statusFilter === "all" || rowStatus(r) === statusFilter)
+    : [];
+
   const currentStep = summary ? 3 : batch ? 2 : 1;
   const STEPS = [
     { n: 1, label: "Choose file" },
@@ -261,7 +339,13 @@ export default function BulkImportMcq({ destination, title, containerId, contain
           <div className="flex items-center justify-between">
             <span>
               Imported {summary.created} question(s).{" "}
-              {summary.skipped.length > 0 && `Skipped row(s): ${summary.skipped.join(", ")}.`}
+              {summary.skipped.length > 0 && `Skipped row(s): ${summary.skipped.join(", ")}. `}
+              {/* QB-DUP Phase 1: duplicates skipped are reported separately
+                  from rows skipped for other reasons, and come from the
+                  server's own re-check -- so a row that became a duplicate
+                  after the preview is accounted for here, not silently. */}
+              {summary.duplicates_skipped?.length > 0
+                && `Skipped as duplicates: row(s) ${summary.duplicates_skipped.join(", ")}.`}
             </span>
             <button onClick={() => setSummary(null)} className="hm-btn-outline text-xs">Start a new import</button>
           </div>
@@ -293,7 +377,10 @@ export default function BulkImportMcq({ destination, title, containerId, contain
           <div className="hm-card flex items-center justify-between p-4">
             <div>
               <p className="text-sm text-[var(--color-text)]">
-                {batch.valid_count} valid, {batch.invalid_count} invalid -- select which rows to import.
+                {batch.valid_count} valid,{" "}
+                <span className="font-semibold text-brand-amber">{duplicateCount} duplicate</span>,{" "}
+                <span className="font-semibold text-brand-red">{errorCount} invalid</span>
+                {" "}-- select which rows to import.
               </p>
               {(batch.topic_name || batch.unified_chapter_name) && (
                 <p className="text-xs text-[var(--color-text-muted)]">
@@ -312,8 +399,51 @@ export default function BulkImportMcq({ destination, title, containerId, contain
           </div>
           {error && <p className="text-xs text-brand-red">{error}</p>}
 
-          {batch.rows.map((row) => (
-            <div key={row.row_number} className={`hm-card p-4 ${!row.valid ? "border border-brand-red" : ""}`}>
+          {/* Filters + bulk duplicate actions. Shown only when there is
+              something to filter, so a clean file keeps the simpler
+              screen it has today. */}
+          {(duplicateCount > 0 || errorCount > 0) && (
+            <div className="hm-card flex flex-wrap items-center justify-between gap-2 p-3">
+              <div className="flex flex-wrap items-center gap-1">
+                {[
+                  { key: "all", label: `All (${batch.rows.length})` },
+                  { key: "valid", label: `Valid (${batch.valid_count})` },
+                  { key: "duplicate", label: `Duplicate (${duplicateCount})` },
+                  { key: "invalid", label: `Invalid (${errorCount})` },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setStatusFilter(f.key)}
+                    className={statusFilter === f.key ? "hm-btn-primary text-xs" : "hm-btn-outline text-xs"}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              {duplicateCount > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-[var(--color-text-muted)]">All {duplicateCount} duplicates:</span>
+                  <button type="button" className="hm-btn-outline text-xs" onClick={() => setAllDuplicateActions("skip")}>
+                    Skip
+                  </button>
+                  <button type="button" className="hm-btn-outline text-xs" onClick={() => setAllDuplicateActions("keep_both")}>
+                    Keep both
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {visibleRows.length === 0 && (
+            <p className="text-xs text-[var(--color-text-muted)]">No rows with this status.</p>
+          )}
+
+          {visibleRows.map((row) => (
+            <div key={row.row_number} className={`hm-card p-4 ${
+              rowStatus(row) === "invalid" ? "border border-brand-red"
+                : rowStatus(row) === "duplicate" ? "border border-brand-amber" : ""
+            }`}>
               <div className="flex items-start justify-between gap-3">
                 <label className="flex items-start gap-2">
                   <input type="checkbox" className="mt-1" disabled={!row.valid}
@@ -329,7 +459,12 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                       {row.raw.explanation_blocks.length} explanation block(s)
                     </span>
                   )}
-                  {!row.valid && <span className="rounded-full bg-brand-red-light px-2.5 py-1 text-[10px] font-bold uppercase text-brand-red">Invalid</span>}
+                  {rowStatus(row) === "duplicate" && (
+                    <span className="rounded-full bg-brand-amber-light px-2.5 py-1 text-[10px] font-bold uppercase text-brand-amber">Duplicate</span>
+                  )}
+                  {rowStatus(row) === "invalid" && (
+                    <span className="rounded-full bg-brand-red-light px-2.5 py-1 text-[10px] font-bold uppercase text-brand-red">Invalid</span>
+                  )}
                   <button type="button" className="hm-btn-outline text-xs" onClick={() => togglePreview(row.row_number)}>
                     {expandedPreviewRows.has(row.row_number) ? "Hide preview" : "Preview"}
                   </button>
@@ -371,6 +506,50 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                 <ul className="mt-2 list-inside list-disc text-xs text-brand-red">
                   {row.errors.map((e, i) => <li key={i}>{e}</li>)}
                 </ul>
+              )}
+              {/* QB-DUP Phase 1: the duplicate's own decision. Only the two
+                  non-destructive choices are offered -- Replace and Delete
+                  existing arrive with the version history that makes them
+                  safe. */}
+              {rowStatus(row) === "duplicate" && (
+                <div className="mt-2 rounded-lg bg-brand-amber-light px-3 py-2 text-xs text-brand-amber">
+                  <p className="font-semibold">
+                    {row.duplicate_of_row
+                      ? `Same question text as row ${row.duplicate_of_row} in this file.`
+                      : `Already exists in this destination as #${row.duplicate_of?.question_id}${
+                        row.duplicate_of?.is_active ? " (live for students)" : " (not published)"
+                      }.`}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {[
+                      { key: "skip", label: "Skip" },
+                      { key: "keep_both", label: "Keep both" },
+                    ].map((choice) => (
+                      <button
+                        key={choice.key}
+                        type="button"
+                        onClick={() => setRowAction(row.row_number, choice.key)}
+                        className={actionFor(row) === choice.key ? "hm-btn-primary text-xs" : "hm-btn-outline text-xs"}
+                      >
+                        {choice.label}
+                      </button>
+                    ))}
+                    {row.duplicate_of?.question_id && (
+                      <button
+                        type="button"
+                        onClick={() => setCompareRow({ row, candidateId: row.duplicate_of.question_id })}
+                        className="hm-btn-outline text-xs"
+                      >
+                        Compare
+                      </button>
+                    )}
+                    <span className="text-[10px] italic">
+                      {actionFor(row) === "keep_both"
+                        ? "Will be imported as a second copy."
+                        : "Will not be imported (default)."}
+                    </span>
+                  </div>
+                </div>
               )}
               {row.possible_duplicates?.length > 0 && (
                 <div className="mt-2 rounded-lg bg-brand-amber-light px-3 py-2 text-xs text-brand-amber">
