@@ -129,20 +129,31 @@ export default function BulkImportMcq({ destination, title, containerId, contain
     return rowActions[row.row_number] || row.action || "skip";
   }
 
-  /** Keep both == import it, so the decision drives the selection rather
-   * than the admin having to tick a box as well. */
+  /** Which decisions mean "send this row to the server". Keep both and
+   * Replace both act; only Skip does nothing. The decision drives the
+   * selection so the admin does not have to tick a box as well -- and so
+   * a chosen Replace cannot be silently dropped by being left out of
+   * row_numbers. */
+  function actionActs(action) {
+    return action === "keep_both" || action === "replace";
+  }
+
   function setRowAction(rowNumber, action) {
     setRowActions((prev) => ({ ...prev, [rowNumber]: action }));
     setSelected((prev) => {
       const next = new Set(prev);
-      if (action === "keep_both") next.add(rowNumber); else next.delete(rowNumber);
+      if (actionActs(action)) next.add(rowNumber); else next.delete(rowNumber);
       return next;
     });
   }
 
   function setAllDuplicateActions(action) {
     if (!batch) return;
-    const duplicates = batch.rows.filter((r) => rowStatus(r) === "duplicate");
+    let duplicates = batch.rows.filter((r) => rowStatus(r) === "duplicate");
+    // Bulk Replace only applies where there is a saved question to
+    // replace; an in-file duplicate has none, so it keeps its own
+    // decision rather than being given one that cannot be carried out.
+    if (action === "replace") duplicates = duplicates.filter((r) => r.duplicate_of?.question_id);
     setRowActions((prev) => {
       const next = { ...prev };
       duplicates.forEach((r) => { next[r.row_number] = action; });
@@ -151,7 +162,7 @@ export default function BulkImportMcq({ destination, title, containerId, contain
     setSelected((prev) => {
       const next = new Set(prev);
       duplicates.forEach((r) => {
-        if (action === "keep_both") next.add(r.row_number); else next.delete(r.row_number);
+        if (actionActs(action)) next.add(r.row_number); else next.delete(r.row_number);
       });
       return next;
     });
@@ -278,6 +289,12 @@ export default function BulkImportMcq({ destination, title, containerId, contain
   // they stay correct after an inline "Fix" re-validates a row.
   const duplicateCount = batch ? batch.rows.filter((r) => rowStatus(r) === "duplicate").length : 0;
   const errorCount = batch ? batch.rows.filter((r) => rowStatus(r) === "invalid").length : 0;
+  // QB-DUP Phase 3: how many duplicates could actually be replaced --
+  // an in-file duplicate clashes with another row in this upload, so
+  // there is no saved question for Replace to rewrite.
+  const replaceableCount = batch
+    ? batch.rows.filter((r) => rowStatus(r) === "duplicate" && r.duplicate_of?.question_id).length
+    : 0;
   const visibleRows = batch
     ? batch.rows.filter((r) => statusFilter === "all" || rowStatus(r) === statusFilter)
     : [];
@@ -339,6 +356,14 @@ export default function BulkImportMcq({ destination, title, containerId, contain
           <div className="flex items-center justify-between">
             <span>
               Imported {summary.created} question(s).{" "}
+              {/* QB-DUP Phase 3: replacements are counted separately from
+                  imports -- a replaced question is not a new one, and
+                  reporting it as "imported" would overstate what the
+                  upload added to the library. */}
+              {summary.replaced > 0
+                && `Replaced ${summary.replaced} existing question(s)${
+                  summary.replaced_rows?.length ? ` (row(s) ${summary.replaced_rows.join(", ")})` : ""
+                }. `}
               {summary.skipped.length > 0 && `Skipped row(s): ${summary.skipped.join(", ")}. `}
               {/* QB-DUP Phase 1: duplicates skipped are reported separately
                   from rows skipped for other reasons, and come from the
@@ -349,6 +374,22 @@ export default function BulkImportMcq({ destination, title, containerId, contain
             </span>
             <button onClick={() => setSummary(null)} className="hm-btn-outline text-xs">Start a new import</button>
           </div>
+          {/* A requested action the server could not carry out -- most
+              often a Replace whose target question was trashed or edited
+              between the preview and the confirm. Shown rather than
+              folded into "skipped", because the admin asked for something
+              specific and it did not happen. */}
+          {summary.failed?.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {summary.failed.map((f) => (
+                <li key={f.row_number} className="rounded bg-brand-red/10 px-2 py-1 text-xs text-brand-red">
+                  Row {f.row_number}: {f.reason === "no_existing_question_to_replace"
+                    ? "nothing to replace — no saved question matched this row at import time."
+                    : f.reason.replaceAll("_", " ")}
+                </li>
+              ))}
+            </ul>
+          )}
           {summary.created > 0 && (
             <div className="flex gap-2">
               {/* Destination-aware "review uploaded MCQs" link (owner
@@ -430,6 +471,11 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                   <button type="button" className="hm-btn-outline text-xs" onClick={() => setAllDuplicateActions("keep_both")}>
                     Keep both
                   </button>
+                  {replaceableCount > 0 && (
+                    <button type="button" className="hm-btn-outline text-xs" onClick={() => setAllDuplicateActions("replace")}>
+                      Replace existing{replaceableCount < duplicateCount ? ` (${replaceableCount})` : ""}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -507,10 +553,16 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                   {row.errors.map((e, i) => <li key={i}>{e}</li>)}
                 </ul>
               )}
-              {/* QB-DUP Phase 1: the duplicate's own decision. Only the two
-                  non-destructive choices are offered -- Replace and Delete
-                  existing arrive with the version history that makes them
-                  safe. */}
+              {/* QB-DUP: the duplicate's own decision. Phase 3 (2026-12-28)
+                  adds Replace, which rewrites the existing question in
+                  place -- same id, same published status, old version kept
+                  in its history, past student results untouched. "Delete
+                  existing" is still deliberately absent: it is the one
+                  action from the owner's original list that destroys
+                  content instead of versioning it, and it has no approved
+                  phase. Replace is offered only against a saved question;
+                  a row that clashes with another row in the same file has
+                  nothing to replace. */}
               {rowStatus(row) === "duplicate" && (
                 <div className="mt-2 rounded-lg bg-brand-amber-light px-3 py-2 text-xs text-brand-amber">
                   <p className="font-semibold">
@@ -524,6 +576,7 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                     {[
                       { key: "skip", label: "Skip" },
                       { key: "keep_both", label: "Keep both" },
+                      ...(row.duplicate_of?.question_id ? [{ key: "replace", label: "Replace existing" }] : []),
                     ].map((choice) => (
                       <button
                         key={choice.key}
@@ -544,11 +597,17 @@ export default function BulkImportMcq({ destination, title, containerId, contain
                       </button>
                     )}
                     <span className="text-[10px] italic">
-                      {actionFor(row) === "keep_both"
-                        ? "Will be imported as a second copy."
-                        : "Will not be imported (default)."}
+                      {actionFor(row) === "keep_both" && "Will be imported as a second copy."}
+                      {actionFor(row) === "replace"
+                        && `Will rewrite #${row.duplicate_of?.question_id} in place, keeping its id, its published status and every recorded attempt.`}
+                      {actionFor(row) === "skip" && "Will not be imported (default)."}
                     </span>
                   </div>
+                  {actionFor(row) === "replace" && row.duplicate_of?.is_active && (
+                    <p className="mt-1 rounded bg-brand-red/10 px-2 py-1 text-[11px] font-semibold text-brand-red">
+                      #{row.duplicate_of.question_id} is published — students will see the replacement immediately.
+                    </p>
+                  )}
                 </div>
               )}
               {row.possible_duplicates?.length > 0 && (
