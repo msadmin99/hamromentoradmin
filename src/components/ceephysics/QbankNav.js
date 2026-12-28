@@ -22,6 +22,10 @@ const SECTIONS = [
   // QB-008 (CP-QB02, owner-approved addition to this nav bar): the one
   // admin-editable home for depth/scoring configuration.
   { href: "/ceephysics/qbank/academic-settings", label: "Academic Settings" },
+  // QB-DUP Phase 2 (2026-12-28): deleting a question is now reversible,
+  // which is only true in practice if the admin can find what they
+  // deleted -- so the Trash sits in the same nav bar as everything else.
+  { href: "/ceephysics/qbank/trash", label: "Trash" },
 ];
 
 export default function QbankNav() {

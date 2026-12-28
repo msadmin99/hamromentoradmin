@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 import QuestionLecturesDialog from "@/components/ceephysics/QuestionLecturesDialog";
 import QuestionQadSetsDialog from "@/components/ceephysics/QuestionQadSetsDialog";
+import DeleteQuestionDialog from "@/components/ceephysics/DeleteQuestionDialog";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
 
 // Single shared question-row renderer (Additional Screenshot-Based
@@ -19,8 +20,13 @@ import MixedMathText from "@/components/ceephysics/MixedMathText";
 // owner's own explicit complaint about per-card button clutter
 // (6+ buttons visible at once in the old chapter-page row). Deletion
 // lives at the bottom of that menu, never a prominent top-level
-// button, and is guarded server-side against questions with recorded
-// student attempts (see admin_qbank_views.QuestionAdminDetailView.delete).
+// button.
+//
+// QB-DUP Phase 2 (2026-12-28): Delete now opens DeleteQuestionDialog
+// rather than a bare confirm(). Deleting is a soft delete -- the
+// question goes to the Trash, stays restorable, and keeps its student
+// attempt history; only an unattempted question can be removed outright,
+// and the server enforces that (qbank/question_lifecycle.py).
 
 function ReviewStatusBadge({ status }) {
   const label = status === "faculty_approved" ? "Faculty-approved" : status === "ai_verified" ? "AI-verified" : "Content: draft";
@@ -37,6 +43,7 @@ export default function QuestionListItem({
   const [lecturesOpen, setLecturesOpen] = useState(false);
   const [qadSetsOpen, setQadSetsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function run(fn) {
@@ -54,10 +61,7 @@ export default function QuestionListItem({
 
   const toggleActive = () => run(() => ceephysicsApi.patch(`/admin/qbank/questions/${question.id}/`, { is_active: !question.is_active }));
   const toggleFreePreview = () => run(() => ceephysicsApi.patch(`/admin/qbank/questions/${question.id}/`, { is_free_preview: !question.is_free_preview }));
-  const remove = () => {
-    if (!confirm("Delete this question? This cannot be undone.")) return;
-    run(() => ceephysicsApi.del(`/admin/qbank/questions/${question.id}/`));
-  };
+  const remove = () => { setMenuOpen(false); setDeleteOpen(true); };
 
   return (
     <div className="hm-card p-3">
@@ -133,7 +137,7 @@ export default function QuestionListItem({
               </button>
               <div className="my-0.5 border-t border-[var(--color-border)]" />
               <button type="button" onClick={remove} className="rounded px-2 py-1.5 text-left font-semibold text-brand-red hover:bg-brand-red/10">
-                Delete
+                Delete...
               </button>
             </div>
           )}
@@ -144,6 +148,13 @@ export default function QuestionListItem({
       )}
       {qadSetsOpen && (
         <QuestionQadSetsDialog question={question} onClose={() => { setQadSetsOpen(false); onChanged?.(); }} />
+      )}
+      {deleteOpen && (
+        <DeleteQuestionDialog
+          question={question}
+          onClose={() => setDeleteOpen(false)}
+          onDeleted={() => onChanged?.()}
+        />
       )}
     </div>
   );
