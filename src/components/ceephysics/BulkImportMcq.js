@@ -383,9 +383,18 @@ export default function BulkImportMcq({ destination, title, containerId, contain
             <ul className="flex flex-col gap-1">
               {summary.failed.map((f) => (
                 <li key={f.row_number} className="rounded bg-brand-red/10 px-2 py-1 text-xs text-brand-red">
-                  Row {f.row_number}: {f.reason === "no_existing_question_to_replace"
-                    ? "nothing to replace — no saved question matched this row at import time."
-                    : f.reason.replaceAll("_", " ")}
+                  Row {f.row_number}: {
+                    f.reason === "no_existing_question_to_replace"
+                      ? "nothing to replace — no saved question matched this row at import time."
+                      : f.reason === "unresolved_chapter"
+                        /* The lecture's chapter stopped resolving to a single
+                           QBank chapter between the preview and the confirm.
+                           Reported rather than guessed at -- filing questions
+                           under the wrong chapter is the bug this check exists
+                           to prevent. */
+                        ? "this lecture's chapter no longer maps to exactly one QBank chapter, so there is nowhere to file the question. Re-check the chapter linkage and import again."
+                        : f.reason.replaceAll("_", " ")
+                  }
                 </li>
               ))}
             </ul>
