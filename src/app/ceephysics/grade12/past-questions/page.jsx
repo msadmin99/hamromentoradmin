@@ -94,6 +94,12 @@ function PastQuestionForm({ chapters, onCreated }) {
   );
 }
 
+const VERIFICATION_TONE = {
+  verified: "bg-brand-green-light text-brand-green",
+  unverified: "bg-amber-50 text-amber-700",
+  rejected: "bg-rose-50 text-rose-700",
+};
+
 function PastQuestionRow({ pq, onChanged }) {
   const [expanded, setExpanded] = useState(false);
   const [solutionBlocksText, setSolutionBlocksText] = useState(JSON.stringify(pq.written_solution_blocks || [], null, 2));
@@ -129,6 +135,16 @@ function PastQuestionRow({ pq, onChanged }) {
     }
   }
 
+  async function setVerification(value) {
+    setError("");
+    try {
+      await ceephysicsApi.post(`/admin/grade12/past-questions/${pq.id}/verify/`, { verification_status: value });
+      onChanged();
+    } catch (err) {
+      setError(err.message || "Couldn't change verification status.");
+    }
+  }
+
   async function remove() {
     if (!confirm("Delete this past question?")) return;
     await ceephysicsApi.del(`/admin/grade12/past-questions/${pq.id}/`);
@@ -147,6 +163,11 @@ function PastQuestionRow({ pq, onChanged }) {
         </div>
         <div className="flex flex-none flex-col items-end gap-2">
           {pq.is_free_preview && <span className="rounded-full bg-brand-blue/10 px-2.5 py-1 text-[10px] font-bold uppercase text-brand-blue">Free sample</span>}
+          {/* G12-7TAB Task F: authenticity is visible at a glance. Only
+              an administrator can reach "verified" -- no import can. */}
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${VERIFICATION_TONE[pq.verification_status] || VERIFICATION_TONE.unverified}`}>
+            {(pq.verification_status || "unverified").replace("_", " ")}
+          </span>
           <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${pq.status === "published" ? "bg-brand-green-light text-brand-green" : "bg-[var(--color-surface-muted)] text-[var(--color-text-muted)]"}`}>
             {pq.status}
           </span>
@@ -170,6 +191,18 @@ function PastQuestionRow({ pq, onChanged }) {
             <button onClick={save} disabled={saving} className="hm-btn-primary text-xs">{saving ? "Saving..." : "Save"}</button>
             <button onClick={toggleStatus} className="hm-btn-outline text-xs">{pq.status === "published" ? "Unpublish" : "Publish"}</button>
             <button onClick={remove} className="text-xs font-semibold text-brand-red">Delete</button>
+          </div>
+          <div className="flex flex-col gap-2 border-t border-[var(--color-border)] pt-3">
+            <p className="text-xs font-semibold text-[var(--color-text)]">Authenticity</p>
+            <p className="text-[11px] text-[var(--color-text-muted)]">
+              Mark this question verified only after checking it against an authentic paper. A rejected question can never be
+              published. Imported questions always arrive unverified.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => setVerification("verified")} className="hm-btn-outline text-xs">Mark verified</button>
+              <button onClick={() => setVerification("unverified")} className="hm-btn-outline text-xs">Mark unverified</button>
+              <button onClick={() => setVerification("rejected")} className="hm-btn-outline text-xs text-brand-red">Reject</button>
+            </div>
           </div>
         </div>
       )}

@@ -185,6 +185,10 @@ function Grade12Content() {
         <SectionCard title="Physics Notes" description="PDF notes library across every Grade-XII lecture." href="/ceephysics/grade12/notes" />
         <SectionCard title="NEB Past Questions" description="Real examination questions by year, with written solutions and linked lectures." href="/ceephysics/grade12/past-questions" />
         <SectionCard title="MCQ Practice" description="The existing QBank Question Library, scoped to Grade-XII chapters." href="/ceephysics/grade12/mcq" />
+        {/* G12-7TAB (2026-12-29): the three new chapter tabs. */}
+        <SectionCard title="Derivations" description="Mathematical proofs the NEB written paper asks for -- step-by-step, with assumptions and exam presentation." href="/ceephysics/grade12/derivations" />
+        <SectionCard title="Q & A" description="Short reasoning questions by category -- why, give reason, explain, define, distinguish, describe, application." href="/ceephysics/grade12/concept-questions" />
+        <SectionCard title="Formulas" description="Chapter-wise reference library of equations, symbols, SI units, dimensions and constants." href="/ceephysics/grade12/formulas" />
         <SectionCard title="Live Classes" description="Schedule, edit, cancel and complete Zoom sessions." href="/ceephysics/grade12/live-classes" />
         <SectionCard title="Packages & Pricing" description="Price, absolute exam expiry, and availability -- the existing Plans page." href="/ceephysics/plans" />
         <SectionCard title="Students & Access" description="Search, package filter, payment verification, complimentary grants -- the existing Students/Payments pages." href="/ceephysics/students?package=grade_xii" />
