@@ -11,6 +11,7 @@ import MixedMathText from "@/components/ceephysics/MixedMathText";
 import OriginBadge from "@/components/ceephysics/OriginBadge";
 import ExplanationPreview from "@/components/ceephysics/ExplanationPreview";
 import SearchableSelect from "@/components/ceephysics/SearchableSelect";
+import useGradeXiiChapters from "@/components/ceephysics/useGradeXiiChapters";
 import { sanitizeSvg } from "@/lib/contentBlocks";
 
 // G12-CP04 (section C): the six-tab Numerical Solution Builder. Written
@@ -405,31 +406,6 @@ function ReviewTab({ numerical, onSave }) {
       </div>
     </div>
   );
-}
-
-function useGradeXiiChapters() {
-  const [chapters, setChapters] = useState([]);
-  useEffect(() => {
-    Promise.all([
-      ceephysicsApi.get("/admin/content-units/"),
-      ceephysicsApi.get("/admin/content-subjects/"),
-      ceephysicsApi.get("/admin/content-chapters/"),
-    ]).then(([units, subjects, allChapters]) => {
-      const xiiUnitIds = new Set(units.filter((u) => u.grade_classification === "xii").map((u) => u.id));
-      const subjectById = Object.fromEntries(subjects.map((s) => [s.id, s]));
-      const unitById = Object.fromEntries(units.map((u) => [u.id, u]));
-      setChapters(
-        allChapters
-          .filter((c) => xiiUnitIds.has(c.unit))
-          .map((c) => {
-            const unit = unitById[c.unit];
-            const subject = unit ? subjectById[unit.subject] : null;
-            return { ...c, label: [subject?.name, unit?.name, c.name].filter(Boolean).join(" › ") };
-          }),
-      );
-    });
-  }, []);
-  return chapters;
 }
 
 function NumericalBuilderContent() {

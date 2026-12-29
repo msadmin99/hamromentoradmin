@@ -58,6 +58,20 @@ export const ACADEMIC_KINDS = {
       { key: "title", label: "Title", type: "text", required: true },
       { key: "statement", label: "What is to be proved", type: "textarea", rows: 2, required: true },
     ],
+    // G12-WP1A: what the full editor shows on top of `editableFields`,
+    // which only covers the fields a staged import row can be corrected
+    // with. A record that already exists has more: its blocks, its
+    // diagram, and the fields the import engine fills in itself.
+    detail: {
+      extraFields: [{ key: "marks", label: "Marks", type: "number" }],
+      blocksField: "derivation_blocks",
+      diagramField: "diagram_svg",
+      readyChecks: [
+        { label: "What is to be proved", field: "statement" },
+        { label: "Final result", field: "final_result" },
+        { label: "Derivation steps", field: "derivation_blocks" },
+      ],
+    },
   },
 
   formulas: {
@@ -100,6 +114,27 @@ export const ACADEMIC_KINDS = {
       { key: "name", label: "Formula name", type: "text", required: true },
       { key: "expression_latex", label: "Expression (bare LaTeX, no $)", type: "text", required: true },
     ],
+    detail: {
+      extraFields: [{ key: "formula_category", label: "Category", type: "text" }],
+      // A formula has no content blocks and no diagram; its structured
+      // content is these two JSON lists instead.
+      jsonFields: [
+        {
+          key: "symbols",
+          label: "Symbols",
+          hint: 'One entry per symbol, e.g. [{"symbol": "\\\\tau", "meaning": "torque", "unit": "N\\\\,m"}]. Symbol and unit are bare LaTeX.',
+        },
+        {
+          key: "constants",
+          label: "Constants",
+          hint: 'Physical constants this formula needs, same shape as symbols.',
+        },
+      ],
+      readyChecks: [
+        { label: "Expression", field: "expression_latex" },
+        { label: "SI unit", field: "si_unit" },
+      ],
+    },
   },
 
   "concept-questions": {
@@ -146,6 +181,16 @@ export const ACADEMIC_KINDS = {
         ],
       },
     ],
+    detail: {
+      extraFields: [{ key: "neb_year", label: "NEB year (if from a past paper)", type: "text" }],
+      blocksField: "answer_blocks",
+      diagramField: "diagram_svg",
+      readyChecks: [
+        { label: "Question", field: "question_text" },
+        { label: "Answer summary", field: "answer_summary" },
+        { label: "Answer blocks", field: "answer_blocks" },
+      ],
+    },
   },
 };
 

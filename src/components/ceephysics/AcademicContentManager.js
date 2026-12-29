@@ -290,6 +290,12 @@ export default function AcademicContentManager({ slug }) {
               )}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-1">
+              {/* G12-WP1A: until Phase 6 there was no way to correct an
+                  imported record here at all -- a typo meant Django admin
+                  or re-importing the batch. */}
+              <Link href={`/ceephysics/grade12/${kind.slug}/${item.id}`} className="hm-btn-outline text-xs">
+                Edit
+              </Link>
               <button type="button" onClick={() => move(item, -1)} className="hm-btn-outline px-2 text-xs" title="Move up">
                 ↑
               </button>

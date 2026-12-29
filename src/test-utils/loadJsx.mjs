@@ -24,7 +24,8 @@ const CACHE = join(ROOT, "node_modules", ".cache", "hm-jsx-tests");
 
 /** @param {string} srcRelPath e.g. "components/richeditor/PreviewModal.js"
  *  @param {{stubs?: Record<string,string>}} opts  stubs: alias-path (e.g.
- *  "components/Modal") -> ESM source text of the replacement module. */
+ *  "components/Modal") or bare specifier (e.g. "next/link") -> ESM source
+ *  text of the replacement module. */
 export async function loadJsx(srcRelPath, { stubs = {} } = {}) {
   const tag = createHash("sha1").update(JSON.stringify(stubs)).digest("hex").slice(0, 10);
   const outDir = join(CACHE, tag);
@@ -33,14 +34,16 @@ export async function loadJsx(srcRelPath, { stubs = {} } = {}) {
   function outPathFor(rel) {
     return join(outDir, rel.replace(/\.js$/, "") + ".mjs");
   }
+  /** Write one stub module and return its file URL. */
+  function stubUrl(key) {
+    const p = join(outDir, "__stubs__", key.replace(/[^\w./-]/g, "_") + ".mjs");
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, stubs[key]);
+    return pathToFileURL(p).href;
+  }
   function resolveAlias(spec) {
     const rel = spec.replace(/^@\//, "");
-    if (stubs[rel] !== undefined) {
-      const p = join(outDir, "__stubs__", rel + ".mjs");
-      mkdirSync(dirname(p), { recursive: true });
-      writeFileSync(p, stubs[rel]);
-      return pathToFileURL(p).href;
-    }
+    if (stubs[rel] !== undefined) return stubUrl(rel);
     const file = existsSync(join(SRC, rel + ".js")) ? rel + ".js" : rel;
     if (file.startsWith("components/")) {
       return pathToFileURL(transpile(file)).href; // may contain JSX -> transpile
@@ -68,6 +71,13 @@ export async function loadJsx(srcRelPath, { stubs = {} } = {}) {
       if (withExt.startsWith("components/")) return `${pre}${q}${pathToFileURL(transpile(withExt.replace(/\.js$/, "") + ".js")).href}${q}`;
       return `${pre}${q}${pathToFileURL(join(SRC, withExt)).href}${q}`;
     });
+    // A bare specifier ("next/link", "next/navigation") is left to node
+    // by default, which cannot resolve Next's subpath exports under a
+    // plain `node --test`. Rewriting only the ones a test explicitly
+    // stubbed keeps that default and makes page-level components
+    // testable: an unstubbed bare import still behaves exactly as before.
+    code = code.replace(/(from\s+)(["'])([^."'@\s][^"']*)\2/g, (match, pre, q, spec) =>
+      stubs[spec] !== undefined ? `${pre}${q}${stubUrl(spec)}${q}` : match);
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, code);
     return out;
