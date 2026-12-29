@@ -5,7 +5,9 @@ import { useState } from "react";
 import { ceephysicsApi, ceephysicsUploadFields, ceephysicsDownload } from "@/lib/ceephysicsApi";
 import DuplicateComparisonDialog from "@/components/ceephysics/DuplicateComparisonDialog";
 import { ExplanationBlockPreview } from "@/components/ceephysics/ExplanationPreview";
+import MathFieldPreview from "@/components/ceephysics/MathFieldPreview";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
+import { supportsContentOrigin as destinationSupportsContentOrigin } from "@/components/ceephysics/importDestinations";
 
 function rowAsInlineQuestion(row) {
   const correctIndex = Number(row.raw.correct_option) - 1;
@@ -104,6 +106,16 @@ function EditableRow({ row, onSave, saving }) {
 
 export default function BulkImportMcq({ destination, title, containerId, containerLabel, unifiedChapterId, topicId, subtopicId }) {
   const [file, setFile] = useState(null);
+  // G12-5B (Phase 5B): batch-level academic provenance. BulkImportParseView
+  // has accepted content_origin since Phase 3B and defaults it to
+  // "source_derived", but no admin screen ever sent it -- so every MCQ
+  // imported here was stamped source-derived even when AI-generated. Same
+  // default and same two options as AcademicBulkImport; "verified_neb" is
+  // deliberately absent, and the backend refuses it from an import anyway.
+  // Offered only on the destinations listed in
+  // importDestinations.js -- never on PYQ.
+  const supportsContentOrigin = destinationSupportsContentOrigin(destination);
+  const [contentOrigin, setContentOrigin] = useState("source_derived");
   const [batch, setBatch] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const [editingRow, setEditingRow] = useState(null);
@@ -186,6 +198,10 @@ export default function BulkImportMcq({ destination, title, containerId, contain
       const data = await ceephysicsUploadFields("/admin/qbank/bulk-import/parse/", "POST", {
         file, destination, container_id: containerId || undefined,
         unified_chapter: unifiedChapterId || undefined, topic: topicId || undefined, subtopic: subtopicId || undefined,
+        // `undefined` is dropped by ceephysicsUploadFields, so a PYQ
+        // upload carries no content_origin key at all and the endpoint's
+        // own default applies -- its payload is unchanged by this work.
+        content_origin: supportsContentOrigin ? contentOrigin : undefined,
       });
       setBatch(data);
       // Only `valid` rows are preselected. Duplicates start unselected
@@ -343,6 +359,19 @@ export default function BulkImportMcq({ destination, title, containerId, contain
 
       {!batch && (
         <form onSubmit={handleParse} className="hm-card flex flex-col gap-3 p-4">
+          {supportsContentOrigin && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Where did this content come from?</label>
+              <select value={contentOrigin} onChange={(e) => setContentOrigin(e.target.value)} className="hm-input text-xs">
+                <option value="source_derived">Source-derived -- written from supplied academic material</option>
+                <option value="ai_practice">AI-generated practice content</option>
+              </select>
+              <p className="mt-1 text-[10px] text-[var(--color-text-muted)]">
+                Kept with every question so AI practice content is never presented as authentic examination material.
+                Only an administrator can mark a question as a verified NEB question, one at a time.
+              </p>
+            </div>
+          )}
           <input type="file" accept=".csv,.docx,.zip,.json" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
           {error && <p className="text-xs text-brand-red">{error}</p>}
           <button type="submit" disabled={!file || busy} className="hm-btn-primary self-start text-xs">
@@ -533,6 +562,20 @@ export default function BulkImportMcq({ destination, title, containerId, contain
               </div>
               {expandedPreviewRows.has(row.row_number) && (
                 <div className="mt-2 rounded-lg border border-[var(--color-border)] p-3">
+                  {/* G12-5B: the row's own maths, with raw source beside the
+                      rendered form and an explicit warning for anything the
+                      student app cannot render. The compact option list below
+                      stays as it was -- it is what shows which option is
+                      correct, which this panel deliberately does not duplicate. */}
+                  <div className="mb-3 flex flex-col gap-2">
+                    <MathFieldPreview label="Question" value={row.raw.question_text} mode="prose" />
+                    {[1, 2, 3, 4].map((n) => (
+                      <MathFieldPreview key={n} label={`Option ${n}`} value={row.raw[`option_${n}`]} mode="prose" />
+                    ))}
+                    {!row.raw.explanation_blocks?.length && (
+                      <MathFieldPreview label="Explanation" value={row.raw.explanation} mode="prose" />
+                    )}
+                  </div>
                   <div className="flex flex-col gap-1">
                     {[1, 2, 3, 4].map((n) => (
                       <p key={n} className={`flex items-start gap-1 text-xs ${String(row.raw.correct_option) === String(n) ? "font-semibold text-brand-green" : "text-[var(--color-text-muted)]"}`}>

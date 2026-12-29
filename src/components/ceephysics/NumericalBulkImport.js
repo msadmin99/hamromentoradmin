@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import SearchableSelect from "@/components/ceephysics/SearchableSelect";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
 import ExplanationPreview from "@/components/ceephysics/ExplanationPreview";
+import MathFieldPreview from "@/components/ceephysics/MathFieldPreview";
 import { sanitizeSvg } from "@/lib/contentBlocks";
 import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 
@@ -74,6 +75,13 @@ export default function NumericalBulkImport() {
   const [subtopic, setSubtopic] = useState("");
   const [topics, setTopics] = useState([]);
   const [subtopics, setSubtopics] = useState([]);
+  // G12-5B (Phase 5B): batch-level provenance. The parse endpoint
+  // (NumericalBulkImportParseView) has accepted content_origin since
+  // Phase 3B and defaults it to "source_derived", but no admin screen
+  // ever sent it -- so every numerical imported through this wizard
+  // was stamped source-derived even when it was AI-generated. Same
+  // default and same two options as AcademicBulkImport.
+  const [contentOrigin, setContentOrigin] = useState("source_derived");
   const [file, setFile] = useState(null);
 
   const [batch, setBatch] = useState(null);
@@ -133,6 +141,7 @@ export default function NumericalBulkImport() {
     try {
       const data = await ceephysicsUploadFields("/admin/grade12/numericals/bulk-import/parse/", "POST", {
         file, chapter: chapterId, topic: topic || undefined, subtopic: subtopic || undefined,
+        content_origin: contentOrigin,
       });
       setBatch(data);
       setSelected(new Set(data.rows.filter((r) => r.valid).map((r) => r.row_number)));
@@ -243,6 +252,17 @@ export default function NumericalBulkImport() {
             </div>
           </div>
           <div>
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Where did this content come from?</label>
+            <select value={contentOrigin} onChange={(e) => setContentOrigin(e.target.value)} className="hm-input text-xs">
+              <option value="source_derived">Source-derived -- written from supplied academic material</option>
+              <option value="ai_practice">AI-generated practice content</option>
+            </select>
+            <p className="mt-1 text-[10px] text-[var(--color-text-muted)]">
+              Kept with every record so AI practice content is never presented as authentic examination material.
+              Only an administrator can mark a record as a verified NEB question, one at a time.
+            </p>
+          </div>
+          <div>
             <label className="mb-1 block text-xs font-semibold text-[var(--color-text-muted)]">Import file (.json)</label>
             <input type="file" accept=".json" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
           </div>
@@ -283,7 +303,7 @@ export default function NumericalBulkImport() {
                   <input type="checkbox" className="mt-1" disabled={!row.valid} checked={selected.has(row.row_number)} onChange={() => toggleRow(row.row_number)} />
                   <div>
                     <p className="text-xs font-semibold text-[var(--color-text-muted)]">Row {row.row_number}</p>
-                    <p className="text-sm font-semibold text-[var(--color-text)]">{row.raw.title || "(untitled)"}</p>
+                    <MixedMathText as="p" html={String(row.raw.title || "(untitled)")} className="text-sm font-semibold text-[var(--color-text)]" />
                     <MixedMathText html={row.raw.question_text} className="text-sm text-[var(--color-text)]" />
                   </div>
                 </label>
@@ -310,9 +330,16 @@ export default function NumericalBulkImport() {
                   {row.raw.diagram_svg && (
                     <MixedMathText as="div" html={sanitizeSvg(row.raw.diagram_svg)} className="mb-2 flex justify-center [&_svg]:h-auto [&_svg]:max-w-full [&_svg]:max-h-80 [&_svg]:w-auto" />
                   )}
-                  {row.raw.final_answer && (
-                    <MixedMathText html={row.raw.final_answer} className="mb-2 block text-xs font-semibold text-brand-green" />
-                  )}
+                  {/* G12-5B: MixedMathText alone renders with
+                      throwOnError:false, so an unsupported macro degrades
+                      to red KaTeX text and a wrong-but-renderable exponent
+                      shows no signal at all. MathFieldPreview adds the raw
+                      source beside the rendered form plus an explicit
+                      warning, without changing either value. */}
+                  <div className="mb-2 flex flex-col gap-2">
+                    <MathFieldPreview label="Question" value={row.raw.question_text} mode="prose" />
+                    <MathFieldPreview label="Final answer" value={row.raw.final_answer} mode="prose" />
+                  </div>
                   {row.raw.written_solution_blocks?.length > 0 && (
                     <ExplanationPreview blocks={row.raw.written_solution_blocks} title="Student preview" />
                   )}

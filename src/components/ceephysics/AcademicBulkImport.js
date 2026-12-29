@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import SearchableSelect from "@/components/ceephysics/SearchableSelect";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
+import AcademicRowPreview from "@/components/ceephysics/AcademicRowPreview";
 import { academicKind } from "@/components/ceephysics/academicKinds";
 import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 
@@ -127,6 +128,7 @@ export default function AcademicBulkImport({ slug }) {
   const [batch, setBatch] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const [editingRow, setEditingRow] = useState(null);
+  const [previewRows, setPreviewRows] = useState(new Set());
   const [rowSaving, setRowSaving] = useState(false);
   const [error, setError] = useState("");
   const [summary, setSummary] = useState(null);
@@ -153,6 +155,17 @@ export default function AcademicBulkImport({ slug }) {
 
   function toggleRow(rowNumber) {
     setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowNumber)) next.delete(rowNumber);
+      else next.add(rowNumber);
+      return next;
+    });
+  }
+
+  // Kept separate from `selected` on purpose: opening a preview must
+  // never change which rows are ticked for import.
+  function togglePreview(rowNumber) {
+    setPreviewRows((prev) => {
       const next = new Set(prev);
       if (next.has(rowNumber)) next.delete(rowNumber);
       else next.add(rowNumber);
@@ -316,6 +329,17 @@ export default function AcademicBulkImport({ slug }) {
             <button type="button" onClick={() => setSelected(new Set())} className="hm-btn-outline text-xs">
               Clear selection
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                setPreviewRows((prev) =>
+                  prev.size === batch.rows.length ? new Set() : new Set(batch.rows.map((r) => r.row_number)),
+                )
+              }
+              className="hm-btn-outline text-xs"
+            >
+              {previewRows.size === batch.rows.length ? "Hide all previews" : "Show all previews"}
+            </button>
             <button type="button" onClick={startOver} className="hm-btn-outline text-xs">
               Start over
             </button>
@@ -355,12 +379,19 @@ export default function AcademicBulkImport({ slug }) {
                           </span>
                         )}
                       </div>
+                      {/* G12-5B: these two passed `text=` while
+                          MixedMathText reads `html=`, so the prop was
+                          undefined and the component's own `if (!html)
+                          return null` meant every heading and subheading
+                          in this review step rendered as nothing at all.
+                          Every other MixedMathText call site in the app
+                          already used `html`. */}
                       <div className="mt-1 text-xs font-semibold text-[var(--color-text)]">
-                        <MixedMathText text={String(heading)} />
+                        <MixedMathText html={String(heading)} />
                       </div>
                       {sub && (
                         <div className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                          <MixedMathText text={String(sub)} />
+                          <MixedMathText html={String(sub)} />
                         </div>
                       )}
                       {row.errors?.length > 0 && (
@@ -370,13 +401,23 @@ export default function AcademicBulkImport({ slug }) {
                           ))}
                         </ul>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setEditingRow(editingRow === row.row_number ? null : row.row_number)}
-                        className="mt-2 text-[11px] font-semibold text-brand-blue"
-                      >
-                        {editingRow === row.row_number ? "Cancel correction" : "Correct this record"}
-                      </button>
+                      <div className="mt-2 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => togglePreview(row.row_number)}
+                          className="text-[11px] font-semibold text-brand-blue"
+                        >
+                          {previewRows.has(row.row_number) ? "Hide rendered preview" : "Show rendered preview"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingRow(editingRow === row.row_number ? null : row.row_number)}
+                          className="text-[11px] font-semibold text-brand-blue"
+                        >
+                          {editingRow === row.row_number ? "Cancel correction" : "Correct this record"}
+                        </button>
+                      </div>
+                      {previewRows.has(row.row_number) && <AcademicRowPreview kind={kind} raw={row.raw} />}
                       {editingRow === row.row_number && (
                         <EditableRow
                           kind={kind}

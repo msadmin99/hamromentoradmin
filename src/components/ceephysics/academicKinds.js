@@ -34,6 +34,21 @@ export const ACADEMIC_KINDS = {
       { key: "assumptions", label: "Assumptions", type: "textarea", rows: 2 },
       { key: "exam_presentation", label: "Examination presentation", type: "textarea", rows: 2 },
     ],
+    // G12-5B: the fields whose mathematics is rendered in the import
+    // review step and the list detail. `mode` must match how the student
+    // app actually renders each one (see the Grade-XII chapter screen and
+    // tools/validate_academic_json.py's own field map in the ceephysics
+    // repository) -- not how the import engine validates it, which is
+    // looser for physical_principle.
+    mathFields: [
+      { key: "statement", label: "What is to be proved", mode: "prose" },
+      { key: "physical_principle", label: "Physical principle", mode: "prose" },
+      { key: "starting_equation", label: "Starting equation", mode: "bare" },
+      { key: "final_result", label: "Final result", mode: "bare" },
+      { key: "assumptions", label: "Assumptions", mode: "prose" },
+      { key: "exam_presentation", label: "Examination presentation", mode: "prose" },
+    ],
+    blocksField: "derivation_blocks",
     listColumns: [
       { key: "title", label: "Title" },
       { key: "marks", label: "Marks" },
@@ -62,6 +77,20 @@ export const ACADEMIC_KINDS = {
       { key: "dimensional_formula", label: "Dimensional formula", type: "text" },
       { key: "conditions", label: "Conditions of applicability", type: "textarea", rows: 2 },
     ],
+    // si_unit and dimensional_formula are plain-text fields to the import
+    // engine but the chapter screen renders both as inline $...$ -- which
+    // is exactly why the Phase 4 "[M L^2 T^-2]" defect was invisible until
+    // it reached a phone. Previewed as inline LaTeX here for that reason.
+    mathFields: [
+      { key: "expression_latex", label: "Expression", mode: "bare" },
+      { key: "si_unit", label: "SI unit", mode: "inline" },
+      { key: "dimensional_formula", label: "Dimensional formula", mode: "inline" },
+      { key: "conditions", label: "Conditions of applicability", mode: "prose" },
+    ],
+    // Rendered as a small table of its own, since each entry carries a
+    // LaTeX symbol, prose meaning and a LaTeX unit.
+    symbolsField: "symbols",
+    constantsField: "constants",
     listColumns: [
       { key: "name", label: "Name" },
       { key: "expression_latex", label: "Expression" },
@@ -89,6 +118,11 @@ export const ACADEMIC_KINDS = {
       { key: "answer_summary", label: "One-line answer summary", type: "textarea", rows: 2 },
       { key: "expected_marks", label: "Expected marks", type: "text" },
     ],
+    mathFields: [
+      { key: "question_text", label: "Question", mode: "prose" },
+      { key: "answer_summary", label: "One-line answer summary", mode: "prose" },
+    ],
+    blocksField: "answer_blocks",
     listColumns: [
       { key: "question_text", label: "Question" },
       { key: "question_category", label: "Category" },

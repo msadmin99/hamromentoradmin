@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
+import OriginBadge from "@/components/ceephysics/OriginBadge";
 import SearchableSelect from "@/components/ceephysics/SearchableSelect";
 import { academicKind } from "@/components/ceephysics/academicKinds";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
@@ -29,11 +30,6 @@ function StatusBadge({ status }) {
       {published ? "PUBLISHED" : "DRAFT"}
     </span>
   );
-}
-
-function OriginBadge({ origin }) {
-  if (origin !== "ai_practice") return null;
-  return <span className="rounded bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">AI PRACTICE</span>;
 }
 
 export default function AcademicContentManager({ slug }) {
@@ -280,12 +276,16 @@ export default function AcademicContentManager({ slug }) {
                 )}
                 <span className="text-[10px] text-[var(--color-text-muted)]">order {item.order}</span>
               </div>
+              {/* G12-5B: both of these passed `text=` while MixedMathText
+                  reads `html=`, so the prop was undefined and the
+                  component returned null -- every title and subtitle in
+                  this list rendered as nothing. */}
               <div className="mt-1 text-xs font-semibold text-[var(--color-text)]">
-                <MixedMathText text={String(item[kind.titleField] || "(untitled)")} />
+                <MixedMathText html={String(item[kind.titleField] || "(untitled)")} />
               </div>
               {item[kind.subtitleField] && (
                 <div className="mt-1 line-clamp-2 text-[11px] text-[var(--color-text-muted)]">
-                  <MixedMathText text={String(item[kind.subtitleField])} />
+                  <MixedMathText html={String(item[kind.subtitleField])} />
                 </div>
               )}
             </div>

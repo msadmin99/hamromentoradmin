@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import OriginBadge from "@/components/ceephysics/OriginBadge";
 
 const PAGE_SIZE = 25;
 
@@ -98,6 +99,10 @@ export default function NumericalsTable({ rows, loading }) {
                   {n.is_free_preview && (
                     <span className="ml-2 rounded-full bg-brand-blue/10 px-2 py-0.5 text-[10px] font-bold uppercase text-brand-blue">Free</span>
                   )}
+                  {/* G12-5B: provenance was already on the admin serializer
+                      but shown nowhere, so staff could not tell AI practice
+                      content from source-derived content in this list. */}
+                  <OriginBadge origin={n.content_origin} className="ml-2" />
                 </td>
                 <td className="px-4 py-3 text-[var(--color-text-muted)]">{n.chapter_name}</td>
                 <td className="px-4 py-3 text-[var(--color-text-muted)]">
@@ -126,7 +131,10 @@ export default function NumericalsTable({ rows, loading }) {
         {pageRows.map((n) => (
           <Link key={n.id} href={`/ceephysics/grade12/numericals/${n.id}`} className="flex items-center justify-between gap-2 p-4 hover:bg-[var(--color-surface-muted)]">
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-[var(--color-text)]">{n.title}</p>
+              <p className="flex items-center gap-2 truncate text-sm font-semibold text-[var(--color-text)]">
+                <span className="truncate">{n.title}</span>
+                <OriginBadge origin={n.content_origin} />
+              </p>
               <p className="truncate text-xs text-[var(--color-text-muted)]">
                 {n.chapter_name}
                 {n.topic_name ? ` › ${n.topic_name}${n.subtopic_name ? ` › ${n.subtopic_name}` : ""}` : ""}

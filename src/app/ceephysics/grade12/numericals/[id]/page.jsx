@@ -8,6 +8,7 @@ import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import { ceephysicsApi, ceephysicsUploadFields } from "@/lib/ceephysicsApi";
 import { extractYoutubeVideoId } from "@/lib/youtubeVideoId";
 import MixedMathText from "@/components/ceephysics/MixedMathText";
+import OriginBadge from "@/components/ceephysics/OriginBadge";
 import ExplanationPreview from "@/components/ceephysics/ExplanationPreview";
 import SearchableSelect from "@/components/ceephysics/SearchableSelect";
 import { sanitizeSvg } from "@/lib/contentBlocks";
@@ -457,7 +458,12 @@ function NumericalBuilderContent() {
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <Link href="/ceephysics/grade12/numericals" className="text-xs font-semibold text-[var(--color-text-muted)]">← Back to Numerical Solutions</Link>
-      <h1 className="text-lg font-bold text-[var(--color-text)]">{numerical.title || "Untitled numerical"}</h1>
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-lg font-bold text-[var(--color-text)]">{numerical.title || "Untitled numerical"}</h1>
+        {/* G12-5B: same badge as the list and the academic content
+            manager, so provenance reads identically everywhere. */}
+        <OriginBadge origin={numerical.content_origin} />
+      </div>
 
       <div className="flex flex-wrap gap-1 overflow-x-auto rounded-xl bg-[var(--color-surface-muted)] p-1">
         {TABS.map((t) => (
