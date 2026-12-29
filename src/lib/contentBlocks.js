@@ -154,6 +154,28 @@ export function makeBlock(type, question) {
 // guard doesn't catch an in-page javascript: anchor click (no frame
 // navigation actually happens). SVG diagrams never need a clickable
 // link, so every <a> tag is stripped outright.
+//
+// G12-5C: every rule above is about script execution, and none of them
+// stopped an SVG from *fetching* something. An <image
+// href="https://host/x.png"> survived all three sanitizers into storage
+// and was then fetched by the student's WebView, disclosing their IP
+// and the time they opened the lecture to that host. A diagram is
+// static geometry, so a reference may point inside the document
+// (`#marker-id`) and nowhere else:
+//
+//   - href / xlink:href / src that is not a bare `#fragment` is removed
+//     (covers <image>, <use>, <feImage>, and data: URIs).
+//   - url(...) that is not a `#fragment` becomes `none`, so no external
+//     paint server, filter or mask can fetch either.
+//   - <style> blocks are removed: CSS reaches the network via @import
+//     as well as url(), and regex cannot safely parse CSS.
+//
+// This file is CEE Physics-only (its sole importers are under
+// src/components/ceephysics and src/app/ceephysics); DrGutka has no
+// counterpart and no importer. Keep in step with the backend's
+// qbank/content_blocks.py sanitize_svg and mobile's sanitizeSvg.ts --
+// those two are what actually protect a student; this copy keeps the
+// admin preview honest about what will be stored.
 export function sanitizeSvg(raw) {
   if (!raw) return "";
   return raw
@@ -161,5 +183,10 @@ export function sanitizeSvg(raw) {
     .replace(/\son\w+="[^"]*"/gi, "")
     .replace(/\son\w+='[^']*'/gi, "")
     .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
-    .replace(/<\/?a(?:\s[^>]*)?>/gi, "");
+    .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/\s(?:xlink:href|href|src)\s*=\s*"(?!#)[^"]*"/gi, "")
+    .replace(/\s(?:xlink:href|href|src)\s*=\s*'(?!#)[^']*'/gi, "")
+    .replace(/\s(?:xlink:href|href|src)\s*=\s*(?!["'])(?!#)[^\s>]+/gi, "")
+    .replace(/url\(\s*(?!['"]?#)[^)]*\)/gi, "none");
 }
