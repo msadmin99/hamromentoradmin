@@ -6,6 +6,7 @@ import MixedMathText from "@/components/ceephysics/MixedMathText";
 import OriginBadge from "@/components/ceephysics/OriginBadge";
 import SearchableSelect from "@/components/ceephysics/SearchableSelect";
 import { academicKind } from "@/components/ceephysics/academicKinds";
+import { BulkPublishBar, bulkSetStatus, useBulkSelection } from "@/components/ceephysics/bulkPublish";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
 /**
@@ -47,6 +48,10 @@ export default function AcademicContentManager({ slug }) {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({});
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkNote, setBulkNote] = useState("");
+
+  const selection = useBulkSelection(items);
 
   useEffect(() => {
     Promise.all([
@@ -123,6 +128,33 @@ export default function AcademicContentManager({ slug }) {
       setError(err.message || "Couldn't create that record.");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function runBulk(action) {
+    if (!chapterId || selection.ids.length === 0) return;
+    const verb = action === "publish" ? "Publish" : "Unpublish";
+    if (!window.confirm(`${verb} ${selection.ids.length} ${kind.title.toLowerCase()} in this chapter?`)) return;
+    setBulkBusy(true);
+    setError("");
+    setBulkNote("");
+    try {
+      const result = await bulkSetStatus({
+        slug: kind.slug,
+        chapterId,
+        ids: selection.ids,
+        action,
+      });
+      setBulkNote(
+        `${verb}ed ${result.changed} of ${result.requested} selected ` +
+          `${kind.title.toLowerCase()}${result.changed === result.requested ? "" : ` (${result.requested - result.changed} already in that state or outside this chapter)`}.`,
+      );
+      selection.clear();
+      load();
+    } catch (err) {
+      setError(err.message || "Couldn't change publication status for the selected records.");
+    } finally {
+      setBulkBusy(false);
     }
   }
 
@@ -262,9 +294,34 @@ export default function AcademicContentManager({ slug }) {
         </p>
       )}
 
+      {bulkNote && (
+        <p className="rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">{bulkNote}</p>
+      )}
+
+      {chapterId && !loading && (
+        <BulkPublishBar
+          count={selection.ids.length}
+          total={items.length}
+          allSelected={selection.allSelected}
+          onToggleAll={selection.toggleAll}
+          onPublish={() => runBulk("publish")}
+          onUnpublish={() => runBulk("unpublish")}
+          onClear={selection.clear}
+          busy={bulkBusy}
+          noun={kind.title.toLowerCase()}
+        />
+      )}
+
       <div className="flex flex-col gap-2">
         {items.map((item) => (
           <div key={item.id} className="hm-card flex flex-wrap items-start justify-between gap-3 p-3">
+            <input
+              type="checkbox"
+              checked={selection.selected.has(item.id)}
+              onChange={() => selection.toggle(item.id)}
+              className="mt-1 h-4 w-4 shrink-0"
+              aria-label={`Select this ${kind.singular}`}
+            />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={item.status} />

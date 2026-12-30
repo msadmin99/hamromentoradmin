@@ -7,6 +7,7 @@ import RequireCeePhysicsStaff from "@/components/ceephysics/RequireCeePhysicsSta
 import CeePhysicsShell from "@/components/ceephysics/CeePhysicsShell";
 import SearchableSelect from "@/components/ceephysics/SearchableSelect";
 import NumericalsTable from "@/components/ceephysics/NumericalsTable";
+import { BulkPublishBar, bulkSetStatus, useBulkSelection } from "@/components/ceephysics/bulkPublish";
 import { ceephysicsApi } from "@/lib/ceephysicsApi";
 
 function useGradeXiiChapters() {
@@ -96,6 +97,14 @@ function GradeXiiNumericalsContent() {
   const [status, setStatus] = useState("");
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkNote, setBulkNote] = useState("");
+  const [bulkError, setBulkError] = useState("");
+
+  // G12-7TAB (2026-12-30): bulk publish/unpublish, same shared helpers
+  // the other three academic lists use. Chapter-scoped by the backend,
+  // so the bar only appears once a chapter is chosen.
+  const selection = useBulkSelection(rows);
 
   // Topic/Subtopic are chapter-scoped (2026-12-20: narrows 50-100
   // numericals per chapter down to one topic's subset) -- cascading
@@ -134,6 +143,28 @@ function GradeXiiNumericalsContent() {
   }
 
   useEffect(load, [chapterId, topic, subtopic, search, status]);
+
+  async function runBulk(action) {
+    if (!chapterId || selection.ids.length === 0) return;
+    const verb = action === "publish" ? "Publish" : "Unpublish";
+    if (!window.confirm(`${verb} ${selection.ids.length} numerical solution(s) in this chapter?`)) return;
+    setBulkBusy(true);
+    setBulkError("");
+    setBulkNote("");
+    try {
+      const result = await bulkSetStatus({ slug: "numericals", chapterId, ids: selection.ids, action });
+      setBulkNote(
+        `${verb}ed ${result.changed} of ${result.requested} selected numerical solutions` +
+          `${result.changed === result.requested ? "" : ` (${result.requested - result.changed} already in that state or outside this chapter)`}.`,
+      );
+      selection.clear();
+      load();
+    } catch (err) {
+      setBulkError(err.message || "Couldn't change publication status for the selected records.");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
 
   const topicOptions = useMemo(() => topics.map((t) => ({ id: t.id, label: t.name })), [topics]);
   const subtopicOptions = useMemo(() => subtopics.map((s) => ({ id: s.id, label: s.name })), [subtopics]);
@@ -199,7 +230,29 @@ function GradeXiiNumericalsContent() {
         </div>
       </div>
 
-      <NumericalsTable rows={rows} loading={loading} />
+      {bulkError && <p className="rounded-lg bg-rose-50 p-3 text-xs font-semibold text-rose-700">{bulkError}</p>}
+      {bulkNote && <p className="rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">{bulkNote}</p>}
+
+      {chapterId && !loading && (
+        <BulkPublishBar
+          count={selection.ids.length}
+          total={rows.length}
+          allSelected={selection.allSelected}
+          onToggleAll={selection.toggleAll}
+          onPublish={() => runBulk("publish")}
+          onUnpublish={() => runBulk("unpublish")}
+          onClear={selection.clear}
+          busy={bulkBusy}
+          noun="numerical solutions"
+        />
+      )}
+      {!chapterId && rows.length > 0 && (
+        <p className="text-xs text-[var(--color-text-muted)]">
+          Choose a chapter above to publish or unpublish several numericals at once.
+        </p>
+      )}
+
+      <NumericalsTable rows={rows} loading={loading} selection={chapterId ? selection : null} />
     </div>
   );
 }

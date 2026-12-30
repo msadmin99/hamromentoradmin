@@ -34,7 +34,9 @@ function SortHeader({ field, sortKey, sortDir, onSort, children, className = "" 
 // Client-side sort/paginate only (no backend change): the admin always
 // works within one chapter/topic filter at a time, so result sets stay
 // small enough for this.
-export default function NumericalsTable({ rows, loading }) {
+// `selection` is optional (the object returned by useBulkSelection): when
+// supplied, a checkbox column is shown so rows can be published in bulk.
+export default function NumericalsTable({ rows, loading, selection = null }) {
   const [sortKey, setSortKey] = useState("title");
   const [sortDir, setSortDir] = useState("asc");
   const [page, setPage] = useState(0);
@@ -80,6 +82,7 @@ export default function NumericalsTable({ rows, loading }) {
         <table className="w-full text-sm">
           <thead className="bg-[var(--color-surface-muted)] text-left text-xs font-semibold text-[var(--color-text-muted)]">
             <tr>
+              {selection && <th scope="col" className="w-10 px-4 py-3" />}
               <SortHeader field="title" sortKey={sortKey} sortDir={sortDir} onSort={onSort}>Title</SortHeader>
               <SortHeader field="chapter" sortKey={sortKey} sortDir={sortDir} onSort={onSort}>Chapter</SortHeader>
               <SortHeader field="topic" sortKey={sortKey} sortDir={sortDir} onSort={onSort}>Topic</SortHeader>
@@ -92,6 +95,17 @@ export default function NumericalsTable({ rows, loading }) {
           <tbody className="divide-y divide-[var(--color-border)]">
             {pageRows.map((n) => (
               <tr key={n.id} className="transition-colors hover:bg-[var(--color-surface-muted)]/60">
+                {selection && (
+                  <td className="px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={selection.selected.has(n.id)}
+                      onChange={() => selection.toggle(n.id)}
+                      className="h-4 w-4"
+                      aria-label={`Select ${n.title}`}
+                    />
+                  </td>
+                )}
                 <td className="px-4 py-3">
                   <Link href={`/ceephysics/grade12/numericals/${n.id}`} className="font-semibold text-[var(--color-text)] hover:text-brand-blue">
                     {n.title}
@@ -129,7 +143,17 @@ export default function NumericalsTable({ rows, loading }) {
       {/* Mobile */}
       <div className="divide-y divide-[var(--color-border)] md:hidden">
         {pageRows.map((n) => (
-          <Link key={n.id} href={`/ceephysics/grade12/numericals/${n.id}`} className="flex items-center justify-between gap-2 p-4 hover:bg-[var(--color-surface-muted)]">
+          <div key={n.id} className="flex items-center gap-2 p-4">
+            {selection && (
+              <input
+                type="checkbox"
+                checked={selection.selected.has(n.id)}
+                onChange={() => selection.toggle(n.id)}
+                className="h-4 w-4 shrink-0"
+                aria-label={`Select ${n.title}`}
+              />
+            )}
+            <Link href={`/ceephysics/grade12/numericals/${n.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-2 hover:bg-[var(--color-surface-muted)]">
             <div className="min-w-0">
               <p className="flex items-center gap-2 truncate text-sm font-semibold text-[var(--color-text)]">
                 <span className="truncate">{n.title}</span>
@@ -148,7 +172,8 @@ export default function NumericalsTable({ rows, loading }) {
             >
               {n.status}
             </span>
-          </Link>
+            </Link>
+          </div>
         ))}
       </div>
 
