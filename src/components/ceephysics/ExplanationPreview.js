@@ -19,9 +19,35 @@ import { academicColors } from "@/lib/academicColors";
 // -- no raw block editor in that mode, per the owner's own explicit
 // "review-first" instruction.
 
+/** Which key of `content` each kind actually reads. */
+const KIND_CONTENT_KEY = {
+  text: "text", list: "items", latex: "latex", svg: "svg", table: "rows",
+  image: "url", option_analysis: "options", physics_simulation: "component_id",
+};
+
+/**
+ * G12-7TAB audit, 2026-12-31: 100 authored blocks store their content
+ * under a different key than their type's declared kind -- prose in
+ * `text` under list-kind types (assumptions_limitations, common_mistakes,
+ * important_facts), LaTeX under text-kind core_concept, prose under
+ * latex-kind final_result. Dispatching on the declared kind alone made
+ * the list branch below read a missing `items` and render an empty <ul>,
+ * so a reviewer saw a blank section where a paragraph should be -- which
+ * is how this slipped through academic review in the first place.
+ * Mirrors effectiveKind() in ContentBlockRenderer.tsx; keep the two in
+ * step, same as the sanitizer and the latex/final_result rules above.
+ */
+function effectiveKind(declared, content) {
+  const key = KIND_CONTENT_KEY[declared];
+  if (!key || content?.[key] !== undefined) return declared;
+  const found = Object.entries(KIND_CONTENT_KEY)
+    .find(([, candidate]) => content?.[candidate] !== undefined);
+  return found ? found[0] : declared;
+}
+
 export function ExplanationBlockPreview({ block }) {
-  const kind = BLOCK_KIND_BY_TYPE[block.type] || "text";
   const c = block.content || {};
+  const kind = effectiveKind(BLOCK_KIND_BY_TYPE[block.type] || "text", c);
   switch (kind) {
     case "list":
       return (
