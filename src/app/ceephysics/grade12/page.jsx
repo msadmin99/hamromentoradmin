@@ -184,6 +184,10 @@ function Grade12Content() {
         <SectionCard title="Numerical Solutions" description="Six-tab builder: question, video, written solution, PDF notes, classification, review." href="/ceephysics/grade12/numericals" />
         <SectionCard title="Physics Notes" description="PDF notes library across every Grade-XII lecture." href="/ceephysics/grade12/notes" />
         <SectionCard title="NEB Past Questions" description="Real examination questions by year, with written solutions and linked lectures." href="/ceephysics/grade12/past-questions" />
+        {/* G12-PASTQ (2027-01-01): the past-paper spine. Papers and their
+          * expected structure, transcription progress, and the faculty
+          * repetition groups the analytics are built from. */}
+        <SectionCard title="NEB Papers & Analytics" description="Transcription progress paper by paper, repetition groups, and a preview of the marks analytics before students see them." href="/ceephysics/grade12/neb-papers" />
         <SectionCard title="MCQ Practice" description="The existing QBank Question Library, scoped to Grade-XII chapters." href="/ceephysics/grade12/mcq" />
         {/* G12-7TAB (2026-12-29): the three new chapter tabs. */}
         <SectionCard title="Derivations" description="Mathematical proofs the NEB written paper asks for -- step-by-step, with assumptions and exam presentation." href="/ceephysics/grade12/derivations" />
