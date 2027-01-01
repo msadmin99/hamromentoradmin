@@ -100,7 +100,7 @@ const VERIFICATION_TONE = {
   rejected: "bg-rose-50 text-rose-700",
 };
 
-function PastQuestionRow({ pq, onChanged }) {
+function PastQuestionRow({ pq, onChanged, selected, onToggleSelect }) {
   const [expanded, setExpanded] = useState(false);
   const [solutionBlocksText, setSolutionBlocksText] = useState(JSON.stringify(pq.written_solution_blocks || [], null, 2));
   const [isFreePreview, setIsFreePreview] = useState(pq.is_free_preview);
@@ -154,12 +154,29 @@ function PastQuestionRow({ pq, onChanged }) {
   return (
     <div className="hm-card p-4">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-[var(--color-text)]">
-            NEB {pq.neb_year} {pq.question_number && `· Q${pq.question_number}`} · {pq.marks ?? "—"} marks · {pq.question_type}
-          </p>
-          <p className="text-xs text-[var(--color-text-muted)]">{pq.chapter_name}</p>
-          <p className="mt-1 text-sm text-[var(--color-text)]">{pq.question_text}</p>
+        <div className="flex items-start gap-3">
+          {/* G12-PASTQ bulk: one checkbox per row, so a reviewer who has
+              just checked a whole paper against the scan can mark every
+              question in it at once instead of 361 times. */}
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={() => onToggleSelect(pq.id)}
+            aria-label={`Select NEB ${pq.neb_year} question ${pq.question_number || pq.id}`}
+            className="mt-1 h-4 w-4 flex-none"
+          />
+          <div>
+            <p className="text-sm font-semibold text-[var(--color-text)]">
+              NEB {pq.neb_year} {pq.question_number && `· Q${pq.question_number}`} · {pq.marks ?? "—"} marks · {pq.question_type}
+              {pq.is_container && <span className="ml-2 text-[10px] font-bold uppercase text-[var(--color-text-muted)]">container</span>}
+              {pq.parent && <span className="ml-2 text-[10px] font-bold uppercase text-[var(--color-text-muted)]">subpart</span>}
+            </p>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {pq.chapter_name}{pq.paper_label ? ` · ${pq.paper_label}` : ""}
+              {pq.choice_group ? ` · choice ${pq.choice_group}${pq.choice_branch ? ` (branch ${pq.choice_branch})` : ""}` : ""}
+            </p>
+            <p className="mt-1 text-sm text-[var(--color-text)]">{pq.question_text}</p>
+          </div>
         </div>
         <div className="flex flex-none flex-col items-end gap-2">
           {pq.is_free_preview && <span className="rounded-full bg-brand-blue/10 px-2.5 py-1 text-[10px] font-bold uppercase text-brand-blue">Free sample</span>}
@@ -210,25 +227,153 @@ function PastQuestionRow({ pq, onChanged }) {
   );
 }
 
+// G12-PASTQ bulk actions. Labels are the administrator's words, the
+// `action` values are the API's. "Save" means "save as draft" -- the
+// counterpart to Publish, not a second way of writing the record.
+const BULK_ACTIONS = [
+  { action: "verify", label: "Mark verified" },
+  { action: "unverify", label: "Mark unverified" },
+  { action: "reject", label: "Reject", danger: true },
+  { action: "save_draft", label: "Save as draft" },
+  { action: "publish", label: "Publish" },
+  { action: "delete", label: "Delete", danger: true },
+];
+
+// The API refuses more than 500 ids in one call, so a selection larger
+// than that is sent in consecutive batches and the counts added up.
+const BULK_BATCH = 500;
+
+function BulkActionBar({ ids, onDone, onClear }) {
+  const [running, setRunning] = useState("");
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  async function run(action, label, danger) {
+    if (!ids.length) return;
+    const verb = action === "delete"
+      ? `Delete ${ids.length} selected past question(s)? This also removes any subparts and cannot be undone.`
+      : `${label} for ${ids.length} selected past question(s)?`;
+    if (!confirm(verb)) return;
+    setRunning(action);
+    setError("");
+    setResult(null);
+    const totals = { requested: 0, matched: 0, changed: 0, rows_removed: 0, unpublished: 0, not_yet_visible: 0, refused_rejected: 0, missing: 0 };
+    try {
+      for (let i = 0; i < ids.length; i += BULK_BATCH) {
+        const body = { ids: ids.slice(i, i + BULK_BATCH), action };
+        if (action === "delete") body.confirm = true;
+        const resp = await ceephysicsApi.post("/admin/grade12/neb/past-questions/bulk/", body);
+        totals.requested += resp.requested || 0;
+        totals.matched += resp.matched || 0;
+        totals.changed += resp.changed || 0;
+        totals.rows_removed += resp.rows_removed || 0;
+        totals.unpublished += resp.unpublished || 0;
+        totals.not_yet_visible += resp.not_yet_visible || 0;
+        totals.refused_rejected += resp.refused_rejected || 0;
+        totals.missing += (resp.missing || []).length;
+      }
+      setResult({ action, label, danger, ...totals });
+      onDone();
+    } catch (err) {
+      setError(err.message || "The bulk action failed. Nothing in that batch was changed.");
+    } finally {
+      setRunning("");
+    }
+  }
+
+  return (
+    <div className="hm-card sticky top-0 z-10 flex flex-col gap-2 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-semibold text-[var(--color-text)]">
+          {ids.length} selected
+        </p>
+        {BULK_ACTIONS.map((a) => (
+          <button
+            key={a.action}
+            onClick={() => run(a.action, a.label, a.danger)}
+            disabled={!ids.length || !!running}
+            className={`hm-btn-outline text-xs ${a.danger ? "text-brand-red" : ""}`}
+          >
+            {running === a.action ? "Working..." : a.label}
+          </button>
+        ))}
+        <button onClick={onClear} disabled={!ids.length || !!running} className="text-xs font-semibold text-[var(--color-text-muted)]">
+          Clear selection
+        </button>
+      </div>
+      <p className="text-[11px] text-[var(--color-text-muted)]">
+        A student sees a question only when the question is verified AND published AND its paper is verified.
+        Publishing on its own is not enough, and a rejected question can never be published.
+      </p>
+      {error && <p className="text-xs text-brand-red">{error}</p>}
+      {result && (
+        <div className="rounded-md bg-[var(--color-surface-muted)] p-2 text-xs text-[var(--color-text)]">
+          <p className="font-semibold">{result.label}</p>
+          <p>
+            {result.action === "delete"
+              ? `${result.changed} question(s) deleted, ${result.rows_removed} row(s) removed in all including subparts.`
+              : `${result.changed} of ${result.matched} question(s) updated.`}
+          </p>
+          {result.refused_rejected > 0 && (
+            <p>{result.refused_rejected} rejected question(s) were left unpublished — a rejected question can never be published.</p>
+          )}
+          {result.unpublished > 0 && (
+            <p>{result.unpublished} published question(s) were returned to draft, because a rejected question can never be published.</p>
+          )}
+          {result.not_yet_visible > 0 && (
+            <p>{result.not_yet_visible} of these are not verified, so students still cannot see them. Mark them verified as well.</p>
+          )}
+          {result.missing > 0 && <p>{result.missing} selected id(s) no longer exist.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function GradeXiiPastQuestionsContent() {
   const chapters = useGradeXiiChapters();
   const [rows, setRows] = useState([]);
+  const [papers, setPapers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [nebYear, setNebYear] = useState("");
   const [questionType, setQuestionType] = useState("");
+  const [paper, setPaper] = useState("");
+  const [verification, setVerification] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [selected, setSelected] = useState([]);
 
   function load() {
     setLoading(true);
     const params = new URLSearchParams();
     if (nebYear) params.set("neb_year", nebYear);
     if (questionType) params.set("question_type", questionType);
+    if (paper) params.set("paper", paper);
+    if (verification) params.set("verification_status", verification);
+    if (statusFilter) params.set("status", statusFilter);
     const qs = params.toString();
     ceephysicsApi.get(`/admin/grade12/past-questions/${qs ? `?${qs}` : ""}`).then(setRows).finally(() => setLoading(false));
   }
 
-  useEffect(load, [nebYear, questionType]);
+  useEffect(load, [nebYear, questionType, paper, verification, statusFilter]);
+
+  useEffect(() => {
+    ceephysicsApi.get("/admin/grade12/neb/papers/").then(setPapers).catch(() => setPapers([]));
+  }, []);
 
   const years = useMemo(() => Array.from(new Set(rows.map((r) => r.neb_year))).sort().reverse(), [rows]);
+
+  // Keep a selection honest: drop ids that the current filter no longer
+  // shows, so a bulk action never touches a row off screen.
+  const visibleIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const selectedIds = useMemo(
+    () => selected.filter((id) => visibleIds.includes(id)),
+    [selected, visibleIds],
+  );
+  const allSelected = visibleIds.length > 0 && selectedIds.length === visibleIds.length;
+
+  function toggleSelect(id) {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
 
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6">
@@ -238,6 +383,14 @@ function GradeXiiPastQuestionsContent() {
       <PastQuestionForm chapters={chapters} onCreated={load} />
 
       <div className="flex flex-wrap gap-2">
+        <select value={paper} onChange={(e) => setPaper(e.target.value)} className="hm-input w-auto">
+          <option value="">All papers</option>
+          {papers.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}{p.verification_status === "verified" ? "" : " (paper unverified)"}
+            </option>
+          ))}
+        </select>
         <select value={nebYear} onChange={(e) => setNebYear(e.target.value)} className="hm-input w-auto">
           <option value="">All years</option>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
@@ -246,6 +399,17 @@ function GradeXiiPastQuestionsContent() {
           <option value="">All question types</option>
           {QUESTION_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
+        <select value={verification} onChange={(e) => setVerification(e.target.value)} className="hm-input w-auto">
+          <option value="">Any verification</option>
+          <option value="unverified">Unverified</option>
+          <option value="verified">Verified</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="hm-input w-auto">
+          <option value="">Any status</option>
+          <option value="draft">Draft</option>
+          <option value="published">Published</option>
+        </select>
       </div>
 
       {loading ? (
@@ -253,9 +417,33 @@ function GradeXiiPastQuestionsContent() {
       ) : rows.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">No past questions match.</p>
       ) : (
-        <div className="flex flex-col gap-3">
-          {rows.map((pq) => <PastQuestionRow key={pq.id} pq={pq} onChanged={load} />)}
-        </div>
+        <>
+          <BulkActionBar
+            ids={selectedIds}
+            onDone={() => { setSelected([]); load(); }}
+            onClear={() => setSelected([])}
+          />
+          <label className="flex items-center gap-2 text-xs font-semibold text-[var(--color-text)]">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={() => setSelected(allSelected ? [] : visibleIds)}
+              className="h-4 w-4"
+            />
+            Select all {visibleIds.length} question(s) matching these filters
+          </label>
+          <div className="flex flex-col gap-3">
+            {rows.map((pq) => (
+              <PastQuestionRow
+                key={pq.id}
+                pq={pq}
+                onChanged={load}
+                selected={selectedIds.includes(pq.id)}
+                onToggleSelect={toggleSelect}
+              />
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
